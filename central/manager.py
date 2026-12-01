@@ -1,4 +1,6 @@
 import os
+import hashlib
+import secrets
 from datetime import datetime, timezone
 import re
 import json
@@ -41,6 +43,24 @@ WORKER_HEADERS = {"Authorization": f"Bearer {WORKER_API_KEY}"} if WORKER_API_KEY
 WORKER_AUTO_UPDATE = os.environ.get("WORKER_AUTO_UPDATE", "0") == "1"
 GIT_IMAGE = os.environ.get("GIT_IMAGE", "alpine/git")
 
+# Host enrollment ("Add host" → one-line installer). See central/agent/install.sh.
+ENROLL_TOKEN_TTL_S = int(os.environ.get("ENROLL_TOKEN_TTL_S", str(24 * 3600)))
+# How long after redeeming a token the first heartbeat under that id is still
+# auto-accepted. The installer builds the agent image first, which can take
+# several minutes on a cold host.
+ENROLL_ACCEPT_WINDOW_S = 6 * 3600
+WORKER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+
+
+class EnrollError(Exception):
+    """A rejected /agent/enroll call; `status` is the HTTP code to return."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
 class DeployRequestError(ValueError):
     """A deploy request that can never succeed as sent (bad placement, offline
     host, impossible parallelism). The API maps it to 400, not 500."""
@@ -71,11 +91,14 @@ class CentralManager:
         gpus_json = json.dumps(gpus)
         
         if not row:
+            # A host installed with an enrollment token was approved when the
+            # token was issued; anything else waits for Accept on the Hosts page.
+            status = 'active' if self._enroll_preapproved(cursor, worker_id) else 'pending'
             cursor.execute('''
                 INSERT INTO workers (worker_id, custom_name, host, port, status, gpus_json)
                 VALUES (?, ?, ?, ?, ?, ?)
-            ''', (worker_id, worker_id, host, port, 'pending', gpus_json))
-            logger.info(f"Registered NEW pending worker {worker_id} at {host}:{port}")
+            ''', (worker_id, worker_id, host, port, status, gpus_json))
+            logger.info(f"Registered NEW {status} worker {worker_id} at {host}:{port}")
         else:
             cursor.execute('''
                 UPDATE workers SET host = ?, port = ?, gpus_json = ?, last_seen = CURRENT_TIMESTAMP
@@ -86,6 +109,72 @@ class CentralManager:
         conn.commit()
         conn.close()
         # HAProxy should NOT reload on every single heartbeat, that drops active long-running connections!
+
+    # ── host enrollment ─────────────────────────────────────────────────────
+    @staticmethod
+    def _token_hash(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    @staticmethod
+    def _enroll_preapproved(cursor, worker_id: str) -> bool:
+        cursor.execute(
+            "SELECT 1 FROM enroll_tokens WHERE used_by = ? AND used_at > ?",
+            (worker_id, time.time() - ENROLL_ACCEPT_WINDOW_S),
+        )
+        return cursor.fetchone() is not None
+
+    def create_enroll_token(self, note: str = "") -> dict:
+        """Issue a one-time install token. Only its hash is stored."""
+        token = "omni_" + secrets.token_urlsafe(24)
+        now = time.time()
+        conn = db.get_db()
+        try:
+            conn.execute(
+                "INSERT INTO enroll_tokens (token_hash, note, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (self._token_hash(token), note, now, now + ENROLL_TOKEN_TTL_S),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return {"token": token, "expires_at": now + ENROLL_TOKEN_TTL_S}
+
+    def redeem_enroll_token(self, token: str, worker_id: str) -> dict:
+        """Bind `token` to `worker_id` (idempotent for the same id, so a failed
+        install can simply be re-run) and pre-approve that worker.
+        Raises EnrollError on anything a caller could get wrong."""
+        if not WORKER_ID_RE.match(worker_id or ""):
+            raise EnrollError(400, "host name must be lowercase letters, digits and '-' (max 63), "
+                                   "starting with a letter or digit; pass --name <name>")
+        conn = db.get_db()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT expires_at, used_by FROM enroll_tokens WHERE token_hash = ?",
+                (self._token_hash(token or ""),),
+            ).fetchone()
+            now = time.time()
+            if row is None or row["expires_at"] < now:
+                raise EnrollError(401, "invalid or expired token; issue a new one on the Hosts page")
+            if row["used_by"] and row["used_by"] != worker_id:
+                raise EnrollError(409, f"token already used for host '{row['used_by']}'; "
+                                       "issue a new one on the Hosts page")
+            conn.execute(
+                "UPDATE enroll_tokens SET used_at = ?, used_by = ? WHERE token_hash = ?",
+                (now, worker_id, self._token_hash(token)),
+            )
+            existing = conn.execute(
+                "SELECT status FROM workers WHERE worker_id = ?", (worker_id,)
+            ).fetchone()
+            if existing is not None and existing["status"] != "active":
+                conn.execute("UPDATE workers SET status = 'active' WHERE worker_id = ?", (worker_id,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        logger.info(f"Enrollment token redeemed for worker {worker_id}")
+        return {"worker_id": worker_id, "existing": existing is not None}
 
     def accept_worker(self, worker_id: str, custom_name: str):
         conn = db.get_db()

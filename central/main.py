@@ -1,10 +1,10 @@
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, StreamingResponse, PlainTextResponse, JSONResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, PlainTextResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from typing import List, Optional, Dict
-from manager import CentralManager, WORKER_HEADERS
+from manager import CentralManager, WORKER_HEADERS, EnrollError
 import dynamo
 import logging
 import os
@@ -898,6 +898,78 @@ async def stream_worker_job_logs(worker_id: str, job_id: str, offset: int = 0):
 async def register_node(req: RegisterNodeRequest):
     manager.register_worker(req.worker_id, req.host, req.port, req.gpus, req.version)
     return {"status": "ok"}
+
+# ── Host enrollment: "Add host" → one-line installer ───────────────────────
+# The dashboard issues a one-time token and shows
+#   curl -fsSL <base>/agent/install.sh | sudo sh -s -- <token>
+# /agent/* is public at the gateway (no basic auth): the token is the
+# credential. The installer trades it at /agent/enroll for what the agent needs
+# (central URL, shared key, repo), clones the repo and starts the agent, which
+# then registers and is accepted automatically (manager.register_worker).
+AGENT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent")
+# Where agents on other hosts reach central's API directly (they heartbeat to
+# it, and central calls back into them on their own port).
+CENTRAL_ADVERTISE_URL = os.environ.get("CENTRAL_ADVERTISE_URL", "").strip().rstrip("/")
+WORKER_REPO_URL = os.environ.get("WORKER_REPO_URL", "https://github.com/uiyunkim-git/vllm-omni.git")
+WORKER_REPO_BRANCH = os.environ.get("WORKER_BRANCH", "main")
+
+
+def _agent_base_url(request: Request) -> str:
+    """Origin the operator used to open the dashboard (through the gateway and
+    any proxy in front of it), so the copied command works from their side."""
+    fwd_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+    if fwd_host:
+        proto = (request.headers.get("x-forwarded-proto") or "http").split(",")[0].strip()
+        return f"{proto}://{fwd_host}"
+    return f"{request.url.scheme}://{request.url.netloc}"
+
+
+class EnrollRequest(BaseModel):
+    token: str
+    worker_id: str
+
+
+@app.post("/api/enroll/tokens")
+async def create_enroll_token(request: Request):
+    if not CENTRAL_ADVERTISE_URL:
+        raise HTTPException(status_code=503, detail="CENTRAL_ADVERTISE_URL is not set on central")
+    t = manager.create_enroll_token()
+    base = _agent_base_url(request)
+    return {
+        **t,
+        "install_url": f"{base}/agent/install.sh",
+        "command": f"curl -fsSL {base}/agent/install.sh | sudo sh -s -- {t['token']}",
+    }
+
+
+@app.get("/agent/install.sh")
+async def agent_install_script(request: Request):
+    with open(os.path.join(AGENT_DIR, "install.sh")) as f:
+        script = f.read()
+    return PlainTextResponse(script.replace("__OMNI_BASE_URL__", _agent_base_url(request)),
+                             media_type="text/x-shellscript")
+
+
+@app.post("/agent/enroll")
+async def agent_enroll(req: EnrollRequest):
+    """Plain `KEY=value` lines (the installer is POSIX sh without jq); errors
+    are a one-line message the installer prints as is."""
+    if not CENTRAL_ADVERTISE_URL:
+        return PlainTextResponse("central is not configured for enrollment (CENTRAL_ADVERTISE_URL)\n", status_code=503)
+    try:
+        info = manager.redeem_enroll_token(req.token, req.worker_id)
+    except EnrollError as e:
+        return PlainTextResponse(e.message + "\n", status_code=e.status)
+    lines = {
+        "CENTRAL_URL": CENTRAL_ADVERTISE_URL,
+        "WORKER_ID": info["worker_id"],
+        "OMNI_API_KEY": CENTRAL_API_KEY,
+        "REPO_URL": WORKER_REPO_URL,
+        "BRANCH": WORKER_REPO_BRANCH,
+        "EXISTING": "1" if info["existing"] else "0",
+    }
+    return PlainTextResponse("".join(f"{k}={v}\n" for k, v in lines.items()))
+
 
 @app.get("/api/version")
 async def get_versions():

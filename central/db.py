@@ -62,6 +62,22 @@ def init_db():
     except sqlite3.OperationalError:
         pass # Column already exists
     
+    # One-time host enrollment tokens issued from the Hosts page ("Add host").
+    # Only a SHA-256 of the token is kept; the plaintext is shown once. A token
+    # is redeemed by /agent/enroll for one worker_id (re-running the installer
+    # for that same id is allowed until it expires), and the worker that then
+    # registers under that id is accepted without manual approval.
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS enroll_tokens (
+            token_hash TEXT PRIMARY KEY,
+            note TEXT,
+            created_at REAL,
+            expires_at REAL,
+            used_at REAL,
+            used_by TEXT
+        )
+    ''')
+
     # Configs Table
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS configs (

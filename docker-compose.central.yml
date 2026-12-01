@@ -201,6 +201,10 @@ services:
       - DYNAMO_NAMESPACE=${DYNAMO_NAMESPACE:-dynamo}
       - DYNAMO_KV_BLOCK_SIZE=${DYNAMO_KV_BLOCK_SIZE:-64}
       - DYNAMO_FRONTEND_URL=${DYNAMO_FRONTEND_URL:-http://143.248.74.105:11434}
+      # Host enrollment ("Add host" → curl … /agent/install.sh | sudo sh -s -- <token>):
+      # the URL new agents heartbeat to, and the repo the installer clones.
+      - CENTRAL_ADVERTISE_URL=${CENTRAL_ADVERTISE_URL:-http://143.248.74.105:8080}
+      - WORKER_REPO_URL=${WORKER_REPO_URL:-https://github.com/uiyunkim-git/vllm-omni.git}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./central/main.py:/app/main.py
@@ -209,6 +213,7 @@ services:
       - ./central/db.py:/app/db.py
       - ./central/frontend/static:/app/frontend/static
       - ./central/frontend:/app/frontend
+      - ./central/agent:/app/agent:ro
       - ./central/data:/app/data
 
 volumes:

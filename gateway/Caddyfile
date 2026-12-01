@@ -85,6 +85,30 @@
 		reverse_proxy {$DYNAMO_FRONTEND_ADDR:127.0.0.1:11434}
 	}
 
+	# ── Host enrollment ─────────────────────────────────────────────────────
+	# The one-line installer shown on the dashboard's Hosts page ("Add host"):
+	#   curl -fsSL <this site>/agent/install.sh | sudo sh -s -- <token>
+	# Public on purpose (a new host has no dashboard password): the script holds
+	# no secrets, and /agent/enroll hands out settings only for a valid one-time
+	# token. Exactly these two routes; nothing else under /agent reaches central.
+	@agent_script {
+		method GET HEAD
+		path /agent/install.sh
+	}
+	@agent_enroll {
+		method POST
+		path /agent/enroll
+	}
+	handle @agent_script {
+		reverse_proxy {$CENTRAL_ADDR:127.0.0.1:8080}
+	}
+	handle @agent_enroll {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy {$CENTRAL_ADDR:127.0.0.1:8080}
+	}
+
 	# ── Dashboard ───────────────────────────────────────────────────────────
 	handle {
 		basic_auth {

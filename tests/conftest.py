@@ -185,6 +185,17 @@ class FakeCentralManager:
     def register_worker(self, *a, **k):
         pass
 
+    # Host enrollment: tests set `enroll_result` (a dict or an EnrollError).
+    enroll_result = None
+
+    def create_enroll_token(self, note: str = ""):
+        return {"token": "omni_test-token", "expires_at": 1_900_000_000.0}
+
+    def redeem_enroll_token(self, token, worker_id):
+        if isinstance(self.enroll_result, Exception):
+            raise self.enroll_result
+        return self.enroll_result or {"worker_id": worker_id, "existing": False}
+
     async def run_health_checks(self):
         pass
 
@@ -200,6 +211,13 @@ def central_main(central_dynamo) -> types.ModuleType:
     # main.py imports this constant to authenticate its worker-proxy calls; the
     # fake module has to mirror manager's public surface.
     fake_manager_mod.WORKER_HEADERS = {}
+
+    class EnrollError(Exception):
+        def __init__(self, status, message):
+            super().__init__(message)
+            self.status, self.message = status, message
+
+    fake_manager_mod.EnrollError = EnrollError
 
     saved_manager = sys.modules.get("manager")
     sys.modules["manager"] = fake_manager_mod
@@ -226,6 +244,7 @@ def _reset_central_main_state():
         mod._latest_scrape.clear()
         mod.manager.deployments = []
         mod.manager.workers = {}
+        mod.manager.enroll_result = None
 
 
 # ---------------------------------------------------------------------------

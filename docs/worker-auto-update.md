@@ -40,10 +40,27 @@ Guards:
 > machine whose uncommitted work you care about (e.g. a dev box). Commit + push
 > first.
 
+## Adding a new host (one line)
+
+Dashboard → **Hosts → Add host** issues a one-time token (24 h) and shows:
+
+```bash
+curl -fsSL https://<dashboard domain>/agent/install.sh | sudo sh -s -- omni_<token> [--name <id>] [--hf-cache <path>] [--hf-token <hf token>]
+```
+
+`central/agent/install.sh` checks docker / compose / git / the NVIDIA runtime,
+trades the token at `/agent/enroll` (public at the gateway; the token is the
+credential) for the central URL, shared key and repo, clones into
+`/opt/vllm-omni`, writes `.env` + `.env.worker` (mode 600), reserves engine
+ports 31000-31099 and 33000-33099, and starts the agent. The agent's first
+heartbeat under that id is accepted automatically. A token binds to one host
+id; re-running with the same token and `--name` updates in place. Central
+needs `CENTRAL_ADVERTISE_URL` (the URL agents heartbeat to).
+
 ## One-time manual bootstrap (per machine)
 
-Workers must be started once by hand with the new env. The self-updater takes
-over afterward.
+Hosts installed by hand (before the installer) start once with the new env;
+the self-updater takes over afterward.
 
 ```bash
 # In the repo root on the worker machine:

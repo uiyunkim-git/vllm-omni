@@ -7,7 +7,8 @@ services:
     container_name: vllm_omni_worker_1
     restart: unless-stopped
     ports:
-      - "8085:8085"
+      # WORKER_PORT (from .env) is the port central calls; the agent listens on 8085.
+      - "${WORKER_PORT:-8085}:8085"
     env_file: .env.worker
     environment:
       - HOST_DATA_DIR=${PWD}/worker/data
@@ -22,13 +23,15 @@ services:
       # Shared secret this agent requires on its control API. Unset = open (so a
       # host that has not been given the key yet keeps working); set it in .env.
       - WORKER_API_KEY=${OMNI_API_KEY:-}
+      # Host path of the Hugging Face cache, mounted at the same path below.
+      - HOST_HF_CACHE_DIR=${HOST_HF_CACHE_DIR:-/home/uiyunkim/.cache/huggingface}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./worker/main.py:/app/main.py
       - ./worker/manager.py:/app/manager.py
       - ./worker/templates:/app/templates
       - ./worker/data:/app/data
-      - /home/uiyunkim/.cache/huggingface:/home/uiyunkim/.cache/huggingface
+      - ${HOST_HF_CACHE_DIR:-/home/uiyunkim/.cache/huggingface}:${HOST_HF_CACHE_DIR:-/home/uiyunkim/.cache/huggingface}
     networks:
       - vllm_network
 

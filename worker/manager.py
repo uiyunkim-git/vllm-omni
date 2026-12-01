@@ -29,6 +29,11 @@ class DownloadJob:
         self._cond = asyncio.Condition()
 
 _download_jobs: dict = {}  # job_id -> DownloadJob
+# Host path of the Hugging Face cache. The agent container mounts it at the same
+# path (docker-compose.worker.yml), so this one value works both for reading the
+# cache here and for the engine containers' bind mounts. The installer sets it
+# per host (central/agent/install.sh --hf-cache).
+HOST_HF_CACHE_DIR = os.environ.get("HOST_HF_CACHE_DIR", "/home/uiyunkim/.cache/huggingface")
 HOST_DATA_DIR = os.environ.get("HOST_DATA_DIR", "/home/uiyunkim/bisl-uiyunkim/applications/pons/vllm/vllm-omni/worker/data")
 # Absolute path of the git checkout ON THE HOST. The updater mounts this so it
 # can `git pull` + `docker compose up -d --build worker`. Derived from
@@ -491,11 +496,8 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
                 max_model_len=req.get("max_len"),
                 gpu_memory_util=req.get("gpu_util"),
                 replica_id=replica_id,
-                host_cache_dir="/home/uiyunkim/.cache/huggingface",
-                host_cert_path=os.path.join(HOST_DATA_DIR, f"run_{replica_id}", "vllm.crt"),
-                host_key_path=os.path.join(HOST_DATA_DIR, f"run_{replica_id}", "vllm.key"),
+                host_cache_dir=HOST_HF_CACHE_DIR,
                 extra_args=shlex.split(req.get("extra_args") or ""),
-                vllm_image=req.get("vllm_image") or "vllm/vllm-openai:latest",
                 # ── dynamo engine only ──────────────────────────────────────
                 # Host networking; three ports per instance, all derived from the
                 # one allocated `port` so the existing allocator/conflict logic
@@ -782,7 +784,7 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
 
     def list_hf_models(self):
         hf_hub_dir = os.path.join(
-            os.environ.get("HOST_HF_CACHE_DIR", "/home/uiyunkim/.cache/huggingface"),
+            HOST_HF_CACHE_DIR,
             "hub"
         )
         if not os.path.exists(hf_hub_dir):
@@ -824,7 +826,7 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
                 job.lines.append(text)
                 job._cond.notify_all()
 
-        host_hf_cache = os.environ.get("HOST_HF_CACHE_DIR", "/home/uiyunkim/.cache/huggingface")
+        host_hf_cache = HOST_HF_CACHE_DIR
         token = os.environ.get("HUGGING_FACE_HUB_TOKEN", "")
         if not token:
             token_path = os.path.join(host_hf_cache, "token")
