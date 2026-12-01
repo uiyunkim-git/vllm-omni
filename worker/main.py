@@ -1,7 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, BackgroundTasks
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, List, Optional
 from manager import WorkerManager
 import subprocess
 import httpx
@@ -61,6 +61,10 @@ class WorkerDeployRequest(BaseModel):
     reasoning_parser: Optional[str] = None    # --dyn-reasoning-parser (gpt_oss, gemma4, qwen3, ...)
     tool_call_parser: Optional[str] = None    # --dyn-tool-call-parser (harmony, gemma4, hermes, ...)
     block_size: Optional[int] = 64            # must match the frontend's --kv-cache-block-size
+    # One engine spanning all `gpus` as dp x tp ranks (tp = len(gpus) / dp).
+    dp: int = 1                               # --data-parallel-size
+    expert_parallel: bool = False             # --enable-expert-parallel (MoE)
+    env: Optional[Dict[str, str]] = None      # extra container env (e.g. VLLM_* knobs)
 
 class PullImageRequest(BaseModel):
     image: str

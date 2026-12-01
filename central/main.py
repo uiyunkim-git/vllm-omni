@@ -47,11 +47,10 @@ def _asset_version() -> str:
     previous bundle after a deploy — which is how the API page kept calling the
     old cross-origin URL and failing with "Failed to fetch" long after the fix."""
     try:
-        return str(int(os.path.getmtime("frontend/static/app.js")))
+        return str(int(max(os.path.getmtime(f"frontend/static/{f}") for f in ("app.js", "app.css"))))
     except OSError:
         return "0"
 
-templates.env.globals["asset_version"] = _asset_version()
 app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
 
 class DeployRequest(BaseModel):
@@ -59,9 +58,7 @@ class DeployRequest(BaseModel):
     deployment_type: str                 # "replicas" or "tp"
     model: str
     served_model_name: Optional[str] = None
-    # "dynamo" (default): runs `python -m dynamo.vllm`, served through the Dynamo
-    # frontend. "vllm" (legacy): plain `vllm serve` with its own HTTPS endpoint,
-    # not reachable through the gateway — debugging only.
+    # Always "dynamo": `python -m dynamo.vllm`, served through the Dynamo frontend.
     engine: Optional[str] = dynamo.DEFAULT_ENGINE
     gpus: List[str]                      # global GPU ids, e.g. ["neuron-worker-0"]
     tp: int = 1
@@ -70,11 +67,17 @@ class DeployRequest(BaseModel):
     gpu_util: Optional[float] = 0.9
     extra_args: Optional[str] = None
     image: Optional[str] = None          # engine image override
-    vllm_image: Optional[str] = None     # legacy alias for `image`
+    vllm_image: Optional[str] = None     # old alias for `image`
     # Dynamo-side parsers; inferred from the model name when omitted.
     reasoning_parser: Optional[str] = None
     tool_call_parser: Optional[str] = None
     block_size: Optional[int] = None     # must match the frontend's --kv-cache-block-size
+    # deployment_type "tp" only: one engine over all GPUs as dp x tp ranks, so
+    # tp = len(gpus) / dp. Large MoE models (GLM-5.3) need DP+EP: plain TP over
+    # every GPU replicates attention heads too thinly and garbles output.
+    dp: int = 1
+    expert_parallel: bool = False
+    env: Optional[Dict[str, str]] = None # extra engine container env
 
 class ConfigSaveRequest(BaseModel):
     name: str
@@ -90,47 +93,63 @@ class RegisterNodeRequest(BaseModel):
     gpus: List[dict]
     version: Optional[dict] = None
 
+# ── UI ───────────────────────────────────────────────────────────────────────
+# One shell (frontend/app.html) for every page; static/app.js renders the page
+# named in <body data-page>.
+def _page(request: Request, page: str, param: str = ""):
+    return templates.TemplateResponse("app.html", {
+        "request": request, "page": page, "param": param, "asset_version": _asset_version(),
+    })
+
+
 @app.get("/", response_class=HTMLResponse)
-async def read_dashboard(request: Request):
-    return templates.TemplateResponse("dashboard.html", {"request": request, "active_tab": "dashboard"})
+async def ui_overview(request: Request):
+    return _page(request, "overview")
 
-@app.get("/configs", response_class=HTMLResponse)
-async def read_configs(request: Request):
-    return templates.TemplateResponse("configs.html", {"request": request, "active_tab": "configs"})
-
-@app.get("/endpoints", response_class=HTMLResponse)
-async def read_endpoints(request: Request):
-    return templates.TemplateResponse("endpoints.html", {"request": request, "active_tab": "endpoints"})
-
-@app.get("/gateway", response_class=HTMLResponse)
-async def read_gateway(request: Request):
-    return templates.TemplateResponse("gateway.html", {"request": request, "active_tab": "gateway"})
+@app.get("/models", response_class=HTMLResponse)
+async def ui_models(request: Request):
+    return _page(request, "models")
 
 @app.get("/deploy", response_class=HTMLResponse)
-async def deploy_page(request: Request):
-    return templates.TemplateResponse("deploy.html", {"request": request, "active_tab": "dashboard"})
+async def ui_deploy(request: Request):
+    return _page(request, "deploy")
 
-@app.get("/endpoints/{worker_id}/images", response_class=HTMLResponse)
-async def endpoint_images_page(request: Request, worker_id: str):
-    workers = manager.get_workers()
-    if worker_id not in workers:
-        raise HTTPException(status_code=404, detail="Worker not found")
-    return templates.TemplateResponse("endpoint_images.html", {
-        "request": request, "active_tab": "endpoints", "worker": workers[worker_id]
-    })
+@app.get("/metrics", response_class=HTMLResponse)
+async def ui_metrics(request: Request):
+    return _page(request, "metrics")
 
-@app.get("/endpoints/{worker_id}/models", response_class=HTMLResponse)
-async def endpoint_models_page(request: Request, worker_id: str):
-    workers = manager.get_workers()
-    if worker_id not in workers:
-        raise HTTPException(status_code=404, detail="Worker not found")
-    return templates.TemplateResponse("endpoint_models.html", {
-        "request": request, "active_tab": "endpoints", "worker": workers[worker_id]
-    })
+@app.get("/hosts", response_class=HTMLResponse)
+async def ui_hosts(request: Request):
+    return _page(request, "hosts")
+
+@app.get("/hosts/{worker_id}", response_class=HTMLResponse)
+async def ui_host(request: Request, worker_id: str):
+    return _page(request, "host", worker_id)
+
+@app.get("/api-access", response_class=HTMLResponse)
+async def ui_api(request: Request):
+    return _page(request, "api")
 
 @app.get("/logs/{deploy_id}", response_class=HTMLResponse)
-async def read_logs_page(request: Request, deploy_id: str):
-    return templates.TemplateResponse("logs.html", {"request": request, "deploy_id": deploy_id})
+async def ui_logs(request: Request, deploy_id: str):
+    return _page(request, "logs", deploy_id)
+
+# Old bookmarks.
+@app.get("/configs")
+async def ui_old_configs():
+    return RedirectResponse("/deploy#presets", status_code=301)
+
+@app.get("/endpoints")
+async def ui_old_endpoints():
+    return RedirectResponse("/hosts", status_code=301)
+
+@app.get("/gateway")
+async def ui_old_gateway():
+    return RedirectResponse("/api-access", status_code=301)
+
+@app.get("/endpoints/{worker_id}/{tab}")
+async def ui_old_endpoint_tab(worker_id: str, tab: str):
+    return RedirectResponse(f"/hosts/{worker_id}#{'images' if tab == 'images' else 'models'}", status_code=301)
 
 @app.get("/api/endpoints")
 async def get_endpoints():
@@ -182,11 +201,15 @@ async def delete_config(name: str):
 
 @app.post("/api/deploy")
 async def deploy_model(req: DeployRequest):
+    if (req.engine or dynamo.DEFAULT_ENGINE) not in dynamo.ENGINES:
+        raise HTTPException(status_code=400, detail=f"Unsupported engine {req.engine!r}: only 'dynamo' is supported.")
     try:
         dep = await manager.deploy_model(req.dict())
         return dep
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as e:      # DeployRequestError: the request itself is wrong
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:       # a worker failed to start the engine
+        raise HTTPException(status_code=502, detail=str(e))
 
 @app.post("/api/stop/{deployment_id}")
 async def stop_deployment(deployment_id: str):
@@ -223,6 +246,10 @@ _ALLOWED_WINDOWS = [30, 60, 300, 900, 3600, 6 * 3600]
 _ALLOWED_HISTORY = _ALLOWED_WINDOWS
 _metric_history: Dict[str, deque] = {}  # key -> deque[(ts, value)]
 _latest_scrape: dict = {}
+# url -> (ts, summary) of the last scrape that succeeded. A busy worker can miss
+# the scrape timeout; its row then keeps these numbers, flagged stale, instead
+# of dropping to zeros that read as "healthy but getting no traffic".
+_last_good_scrape: Dict[str, tuple] = {}
 _SCRAPE_PERIOD_S = 5.0
 
 
@@ -289,8 +316,6 @@ async def _collect_metrics():
             logger.debug(f"frontend metrics scrape failed: {e!r}")
 
         async def one(url, dep, node):
-            if not dynamo.is_dynamo(dep):
-                return  # legacy vLLM endpoints expose no Dynamo metrics
             s = await dynamo.scrape_instance(client, url)
             if s is not None:
                 instances[url] = s
@@ -325,6 +350,11 @@ async def _collect_metrics():
         _push_sample(f"inst:lat_cnt:{url}", now, s["duration_count"])
 
     _latest_scrape.update({"now": now, "frontend": fe, "instances": instances})
+    for url, s in instances.items():
+        _last_good_scrape[url] = (now, s)
+    live = {u for u, _, _ in nodes}
+    for url in [u for u in _last_good_scrape if u not in live]:
+        del _last_good_scrape[url]
 
     # Drop series nobody updates any more (removed worker / renamed model).
     stale_cut = now - _BUFFER_SECONDS_MAX
@@ -341,16 +371,50 @@ async def _scrape_loop():
         await asyncio.sleep(_SCRAPE_PERIOD_S)
 
 
+def _gpu_list_label(ids: list) -> str:
+    """[0,1,2,3] -> "0-3"; [0,2] -> "0,2"."""
+    ids = sorted(set(ids))
+    if len(ids) > 2 and ids == list(range(ids[0], ids[-1] + 1)):
+        return f"{ids[0]}-{ids[-1]}"
+    return ",".join(str(i) for i in ids)
+
+
+def _node_placement(dep: dict, node: dict) -> tuple:
+    """(worker_id, gpu label) of one deployment node.
+
+    Replica nodes encode both in their name (`dynamo_<dep>_<worker>_<gpu>`). A
+    "tp" deployment has a single node named `dynamo_<dep>` that spans every GPU
+    of the deployment, so read the placement from the deployment's GPU list.
+    """
+    m = re.match(r"^(?:dynamo|vllm)_[^_]+_(.+)_(\d+)$", node.get("name", "") or "")
+    if m:
+        return m.group(1), m.group(2)
+    by_worker: dict = {}
+    for global_gpu in dep.get("gpus") or []:
+        wid, _, gid = str(global_gpu).rpartition("-")
+        if wid and gid.isdigit():
+            by_worker.setdefault(wid, []).append(int(gid))
+    if len(by_worker) == 1:
+        (wid, ids), = by_worker.items()
+        return wid, _gpu_list_label(ids)
+    return "", ""
+
+
 def _instance_rows() -> list:
     """Deployment nodes joined with their latest scrape — the row model shared
     by /api/instances and the per-instance table in /api/prometheus_stats."""
     snap_inst = (_latest_scrape.get("instances") or {})
+    snap_at = _latest_scrape.get("now")
     rows = []
     for url, dep, node in _dep_nodes():
-        s = snap_inst.get(url, {})
-        gpu = ""
-        m = re.match(r"^(?:dynamo|vllm|ollama)_[^_]+_(.+)_(\d+)$", node.get("name", "") or "")
-        worker_id, gpu = (m.group(1), m.group(2)) if m else ("", "")
+        if url in snap_inst:
+            s, at, metrics_status = snap_inst[url], snap_at, "ok"
+        elif url in _last_good_scrape:
+            at, s = _last_good_scrape[url]
+            metrics_status = "stale"
+        else:
+            s, at, metrics_status = {}, None, "missing"
+        worker_id, gpu = _node_placement(dep, node)
         rows.append({
             "url": url,
             "system_url": url,           # contract alias
@@ -372,6 +436,10 @@ def _instance_rows() -> list:
             "requests_total": s.get("requests_total", 0),   # contract alias
             "errors": s.get("errors_total", 0),
             "errors_total": s.get("errors_total", 0),       # contract alias
+            # "ok": numbers are from the latest scrape; "stale": that scrape
+            # failed and these are from metrics_age_s ago; "missing": never read.
+            "metrics_status": metrics_status,
+            "metrics_age_s": int(time.time() - at) if at else None,
         })
     return rows
 
@@ -682,10 +750,6 @@ async def get_rps_history(window: int = 3600, served_model_name: Optional[str] =
         rps = sum(rate for rate, seen in zip(last_rates, last_seen) if b_end - seen <= _STALE_AFTER_S)
         out.append({"ts": round(b_start, 3), "rps": round(rps, 2)})
     return {"window_seconds": window, "samples": out, "allowed": _ALLOWED_HISTORY}
-
-@app.get("/metrics", response_class=HTMLResponse)
-async def read_metrics(request: Request):
-    return templates.TemplateResponse("metrics.html", {"request": request, "active_tab": "metrics"})
 
 @app.get("/api/deployments/{deploy_id}/logs")
 async def get_deployment_logs(deploy_id: str, container_name: Optional[str] = None):

@@ -144,16 +144,13 @@ class TestDynamoDeploy:
         assert sent["tp"] == 2
 
 
-class TestLegacyVllmDeploy:
-    async def test_no_dynamo_fields_are_sent(self, central_manager, registered_worker):
-        agent = registered_worker
-        await central_manager.deploy_model(_deploy_req(agent.worker_id, engine="vllm"))
-        (sent,) = agent.deploy_requests()
-        assert sent["engine"] == "vllm"
-        # the worker's pydantic defaults fill these in; central sent nothing
-        assert sent["advertise_host"] is None
-        assert sent["etcd_endpoints"] is None
-        assert sent["namespace"] == "dynamo"
+class TestDynamoOnly:
+    async def test_api_rejects_other_engines(self, central_main):
+        from fastapi import HTTPException
+        req = central_main.DeployRequest(**_deploy_req("w1", engine="vllm"))
+        with pytest.raises(HTTPException) as exc:
+            await central_main.deploy_model(req)
+        assert exc.value.status_code == 400
 
 
 class TestDeployFailure:
@@ -175,3 +172,44 @@ class TestDeployFailure:
             await central_manager.deploy_model(_deploy_req(agent.worker_id))
         assert central_manager.load_deployments() == []
         assert agent.state()["deployments"] == []
+
+
+class TestDataParallelDeploy:
+    """GLM-5.3 shape: one engine over 8 GPUs as DP2 x TP4 + EP."""
+
+    def _req(self, worker_id, **overrides):
+        fields = dict(
+            name="GLM-5.3-Flash",
+            model="zai-org/GLM-5.3-Flash",
+            served_model_name="zai-org/GLM-5.3-Flash",
+            deployment_type="tp",
+            gpus=[f"{worker_id}-{i}" for i in range(8)],
+            tp=8,
+            dp=2,
+            expert_parallel=True,
+            env={"VLLM_USE_DEEP_GEMM": "0"},
+        )
+        fields.update(overrides)
+        return _deploy_req(worker_id, **fields)
+
+    async def test_tp_is_split_across_dp_ranks(self, central_manager, registered_worker):
+        agent = registered_worker
+        dep = await central_manager.deploy_model(self._req(agent.worker_id))
+        (sent,) = agent.deploy_requests()
+        assert sent["gpus"] == list(range(8))
+        assert (sent["tp"], sent["dp"]) == (4, 2)
+        assert sent["expert_parallel"] is True
+        assert sent["env"] == {"VLLM_USE_DEEP_GEMM": "0"}
+        assert (sent["reasoning_parser"], sent["tool_call_parser"]) == ("glm47", "glm47")
+        (stored,) = central_manager.load_deployments()
+        assert stored["tp"] == 4 and stored["config"]["dp"] == 2
+
+    async def test_dp_must_divide_the_gpus(self, central_manager, registered_worker):
+        with pytest.raises(Exception, match="dp=3"):
+            await central_manager.deploy_model(self._req(registered_worker.worker_id, dp=3))
+        assert registered_worker.deploy_requests() == []
+
+    async def test_dp_needs_a_single_engine_deployment(self, central_manager, registered_worker):
+        with pytest.raises(Exception, match="deployment_type 'tp'"):
+            await central_manager.deploy_model(
+                self._req(registered_worker.worker_id, deployment_type="replicas"))

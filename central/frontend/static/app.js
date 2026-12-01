@@ -1,2212 +1,1240 @@
-// static/app.js
-let gpus = [];
-let deployments = [];
-let savedConfigs = [];
-let endpoints = {};
-let gpuGroupCollapsed = new Set();
-const epImages = new Map();       // worker_id -> images[] cache
-const pullInProgress = new Set(); // worker_ids currently pulling an image
-const epModels = new Map();       // worker_id -> models[] cache
-const modelDownloadInProgress = new Set();
-const _endpointActions = new Map();
-const _stopping = new Set(); // keys: dep id or "depId:gpu" for replicas
-let versionInfo = null;      // last GET /api/version payload (worker versions panel)
-let frontendInfo = null;     // last GET /api/frontend payload (Dynamo frontend)
-let hostGroupCollapsed = new Set(); // collapsed host sections on the dashboard
+/* Omni Serve — control plane UI (vanilla JS, no build step).
+ *
+ * One shell (app.html) for every page; the server tells us which page through
+ * <body data-page>. Each page is a render function that owns #view and may
+ * register a poller. Everything talks to central's JSON API on the same origin.
+ */
+'use strict';
 
-// Default images per engine. Dynamo instances are served through the frontend;
-// `vllm` is the legacy path (its own HTTPS endpoint, not behind the frontend).
-const ENGINE_IMAGE = {
-    dynamo: 'nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.4.2',
-    vllm: 'vllm/vllm-openai:latest',
-};
-// Fixed KV block size — the worker and the frontend must agree on it
-// (`--kv-cache-block-size`), so it is shown read-only in the deploy form.
+const DEFAULT_IMAGE = 'nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2';
 const KV_BLOCK_SIZE = 64;
 
-document.addEventListener('DOMContentLoaded', () => {
-    // Self-rescheduling poll (re-armed in finally) so a slow response can't
-    // overlap the next refresh.
-    (async function pollStatus() {
-        try {
-            await fetchStatus();
-        } finally {
-            setTimeout(pollStatus, 5000);
-        }
-    })();
+// ── tiny DOM + format helpers ────────────────────────────────────────────────
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const view = () => document.getElementById('view');
 
-    // Worker versions panel (endpoints page only): separate, slower poll.
-    // Same self-rescheduling pattern as pollStatus so a slow response can't
-    // overlap the next refresh.
-    const versionsContainer = document.getElementById('worker-versions-container');
-    if (versionsContainer) {
-        (async function pollVersion() {
-            try {
-                await fetchVersionInfo();
-            } finally {
-                setTimeout(pollVersion, 15000);
-            }
-        })();
-        // Delegated listener on the container so buttons keep working across
-        // the periodic re-render (no inline onclick with interpolated ids).
-        versionsContainer.addEventListener('click', (e) => {
-            const rowBtn = e.target.closest('button[data-worker-id]');
-            if (rowBtn) {
-                rowBtn.disabled = true;
-                updateWorker(rowBtn.dataset.workerId);
-                return;
-            }
-            const allBtn = e.target.closest('#update-all-drifted-btn');
-            if (allBtn) {
-                allBtn.disabled = true;
-                updateAllWorkers();
-            }
-        });
-    }
-
-    // Stop the view from jumping when a GPU card is clicked: the hidden Bootstrap
-    // .btn-check input gets focus on label click and the browser scrolls that
-    // clipped element into view (yanking the deploy page to the top, or the modal
-    // grid). Snapshot scroll on pointerdown, restore it right after focus moves.
-    // Listeners are on document so they survive the periodic grid rebuild.
-    let _gpuScrollSnap = null;
-    document.addEventListener('pointerdown', (e) => {
-        const grid = e.target.closest && e.target.closest('#deployGpusGrid');
-        if (grid) _gpuScrollSnap = { win: window.scrollY, grid, top: grid.scrollTop };
-    }, true);
-    document.addEventListener('focusin', (e) => {
-        if (_gpuScrollSnap && e.target.classList && e.target.classList.contains('gpu-checkbox')) {
-            const s = _gpuScrollSnap;
-            _gpuScrollSnap = null;
-            requestAnimationFrame(() => {
-                window.scrollTo(0, s.win);
-                if (s.grid) s.grid.scrollTop = s.top;
-            });
-        }
-    });
-
-    if (new URLSearchParams(window.location.search).get('deployed') === '1') {
-        history.replaceState({}, '', '/');
-        setTimeout(() => showAlert('success', '배포가 성공적으로 시작되었습니다.'), 300);
-    }
-
-    // Populate image datalist when the deploy modal opens
-    document.getElementById('deployModal')?.addEventListener('show.bs.modal', () => {
-        fetchAllWorkerImages();
-    });
-
-    // Deploy form: apply the engine-dependent hints once on load, and fill the
-    // read-only KV block size from the single source of truth above.
-    if (document.getElementById('deployEngine') && typeof window.handleEngineChange === 'function') {
-        document.querySelectorAll('.kv-block-size').forEach(el => { el.value = KV_BLOCK_SIZE; });
-        window.handleEngineChange();
-    }
-
-    // Gateway test panel API key: prefill from localStorage, persist on change
-    const gwApiKeyEl = document.getElementById('gw-api-key');
-    if (gwApiKeyEl) {
-        gwApiKeyEl.value = localStorage.getItem('gw_api_key') || '';
-        gwApiKeyEl.addEventListener('change', () => {
-            localStorage.setItem('gw_api_key', gwApiKeyEl.value);
-        });
-    }
-});
-
-async function fetchStatus() {
-    try {
-        const [gpusRes, depsRes, confsRes, endpRes, frontRes] = await Promise.all([
-            fetch('/api/gpus'),
-            fetch('/api/deployments'),
-            fetch('/api/configs'),
-            fetch('/api/endpoints'),
-            fetch('/api/frontend').catch(() => null)
-        ]);
-        gpus = await gpusRes.json();
-        deployments = await depsRes.json();
-        savedConfigs = await confsRes.json();
-        endpoints = await endpRes.json();
-        // The frontend summary is optional: on a transient failure we keep the
-        // previous payload and the UI degrades to "—" rather than blanking out.
-        if (frontRes && frontRes.ok) {
-            frontendInfo = await frontRes.json().catch(() => frontendInfo);
-        }
-
-        if (document.getElementById('frontend-status')) renderFrontendStatus();
-        if (document.getElementById('gpu-cards-container') || document.getElementById('deployGpusGrid')) renderGPUs();
-        if (document.getElementById('deployments-container')) renderDeployments();
-        if (document.getElementById('saved-configs-container')) renderConfigs();
-        if (document.getElementById('pending-endpoints-container')) renderEndpoints();
-        if (document.getElementById('gw-models-list')) renderGateway();
-    } catch (err) {
-        console.error("Failed to fetch status", err);
-    }
-}
-
-function renderGPUs() {
-    const list = document.getElementById('gpu-cards-container');
-    const gpuGrid = document.getElementById('deployGpusGrid');
-    const nodeSelector = document.getElementById('deployTargetNode');
-
-    // Save currently checked GPUs to prevent polling from erasing selections
-    let selectedGpuIds = new Set();
-    // Preserve scroll so the 5s polling refresh doesn't yank the view to the top
-    // (the modal grid scrolls internally; the full deploy page scrolls the window).
-    const _prevGridScroll = gpuGrid ? gpuGrid.scrollTop : 0;
-    const _prevWinScroll = window.scrollY;
-    if (gpuGrid) {
-        gpuGrid.querySelectorAll('input:checked').forEach(cb => selectedGpuIds.add(cb.value));
-        gpuGrid.innerHTML = '';
-    }
-
-    if (list) list.innerHTML = '';
-
-    // Setup Node Selector
-    if (nodeSelector) {
-        const prevNode = nodeSelector.value;
-        nodeSelector.innerHTML = '<option value="">-- Select a Node --</option>';
-        Object.values(endpoints).filter(ep => ep.status === 'active').forEach(ep => {
-            nodeSelector.innerHTML += `<option value="${ep.id}">${ep.name} (${ep.gpus.length} GPUs)</option>`;
-        });
-        nodeSelector.value = prevNode;
-    }
-
-    if (gpus.length === 0) {
-        if (list) list.innerHTML = '<p class="text-muted mb-0 p-2">No active GPUs available. Accept a pending host first.</p>';
-        return;
-    }
-
-    if (list) {
-        // Group by worker
-        const workerGroups = new Map();
-        gpus.forEach(gpu => {
-            if (!workerGroups.has(gpu.worker_id)) workerGroups.set(gpu.worker_id, { name: gpu.worker_name, gpus: [] });
-            workerGroups.get(gpu.worker_id).gpus.push(gpu);
-        });
-        const sortedWorkers = [...workerGroups.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name));
-
-        sortedWorkers.forEach(([wid, group]) => {
-            const gid = 'gpugrp_' + wid.replace(/[^a-zA-Z0-9]/g, '_');
-            const isCollapsed = gpuGroupCollapsed.has(wid);
-            const cardsDisplay = isCollapsed ? 'display:none' : '';
-            const iconTransform = isCollapsed ? 'transform:rotate(-90deg)' : '';
-            const avgMem = Math.round(group.gpus.reduce((s, g) => s + Math.round((g.memory_used / g.memory_total) * 100), 0) / group.gpus.length);
-            const avgColor = avgMem > 85 ? '#ef4444' : avgMem > 60 ? '#f59e0b' : '#22c55e';
-
-            const gpuRows = group.gpus.map(gpu => {
-                const memPercent = Math.min(100, Math.round((gpu.memory_used / gpu.memory_total) * 100));
-                const barColor = memPercent > 85 ? '#ef4444' : memPercent > 60 ? '#f59e0b' : '#3b82f6';
-                return `
-                    <div class="gpu-list-row">
-                        <span class="fw-semibold small">GPU ${gpu.local_id}</span>
-                        <span class="gpu-list-name" title="${escapeHtml(gpu.name)}">${escapeHtml(gpu.name)}</span>
-                        <div class="gpu-list-membar" title="${(gpu.memory_used / 1024).toFixed(1)} GB / ${(gpu.memory_total / 1024).toFixed(0)} GB (${memPercent}%)">
-                            <div style="width:${memPercent}%;background:${barColor}"></div>
-                        </div>
-                        <span class="gpu-list-mem"><span class="fw-semibold" style="color:${barColor}">${memPercent}%</span> · ${(gpu.memory_used / 1024).toFixed(1)} / ${(gpu.memory_total / 1024).toFixed(0)} GB</span>
-                        <span class="gpu-list-util">${gpu.utilization != null ? `Compute ${gpu.utilization}%` : '&mdash;'}</span>
-                    </div>`;
-            }).join('');
-
-            list.innerHTML += `
-                <div class="card gpu-list-group">
-                    <div class="gpu-list-head" data-wid="${escapeHtml(wid)}" onclick="toggleGpuGroup(this.dataset.wid)">
-                        <i id="${gid}-icon" class="fa-solid fa-chevron-down" style="font-size:.72rem;color:#6b7280;transition:transform .2s;${iconTransform}"></i>
-                        <span class="fw-semibold">${escapeHtml(group.name)}</span>
-                        <span class="badge bg-secondary" style="font-size:.75rem">${group.gpus.length} GPU${group.gpus.length > 1 ? 's' : ''}</span>
-                        <span style="font-size:.8rem;color:${avgColor};font-weight:600">${avgMem}% avg mem</span>
-                    </div>
-                    <div class="gpu-list-body" id="${gid}-cards" style="${cardsDisplay}">
-                        ${gpuRows}
-                    </div>
-                </div>`;
-        });
-    }
-
-    // Deploy Page GPU Checkboxes — grouped by worker (endpoint) with a full-width
-    // header per node so endpoints are visually separated and the node name is shown
-    // in full (instead of being truncated on every card).
-    if (gpuGrid) {
-        const deployGroups = new Map();
-        gpus.forEach(gpu => {
-            if (!deployGroups.has(gpu.worker_id)) deployGroups.set(gpu.worker_id, { name: gpu.worker_name, gpus: [] });
-            deployGroups.get(gpu.worker_id).gpus.push(gpu);
-        });
-        const deploySorted = [...deployGroups.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name));
-
-        deploySorted.forEach(([wid, grp]) => {
-            // Full-width node separator header (forces a new row in the flex-wrap grid)
-            gpuGrid.innerHTML += `
-                <div style="flex:0 0 100%;width:100%;display:flex;align-items:center;gap:8px;margin-top:6px;padding:0 2px">
-                    <span class="fw-semibold" style="font-size:.8rem;color:#374151;white-space:nowrap" title="${escapeHtml(grp.name)}">${escapeHtml(grp.name)}</span>
-                    <span class="badge bg-secondary" style="font-size:.66rem">${grp.gpus.length} GPU${grp.gpus.length > 1 ? 's' : ''}</span>
-                    <div style="flex:1;height:1px;background:#d1d5db"></div>
-                </div>`;
-
-            grp.gpus.forEach(gpu => {
-                const memPercent = Math.min(100, Math.round((gpu.memory_used / gpu.memory_total) * 100));
-                const isChecked = selectedGpuIds.has(gpu.id) ? 'checked' : '';
-                const barColor = memPercent > 85 ? '#ef4444' : memPercent > 60 ? '#f59e0b' : '#3b82f6';
-
-                // Find running deployments on this GPU
-                const runningOnGpu = deployments.filter(d =>
-                    d.status === 'running' && d.gpus && d.gpus.includes(gpu.id)
-                );
-                const runningHtml = runningOnGpu.length > 0
-                    ? runningOnGpu.map(d => `<div style="font-size:.72rem;color:#dc2626;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px" title="${d.name}: ${d.served_model_name || d.model}">▶ ${d.name}</div>`).join('')
-                    : '';
-
-                gpuGrid.innerHTML += `
-                    <input type="checkbox" class="btn-check gpu-checkbox" id="gpu-btn-${gpu.id}" value="${gpu.id}" data-node="${gpu.worker_id}" autocomplete="off" onchange="validateDeployGpus()" ${isChecked}>
-                    <label for="gpu-btn-${gpu.id}" class="gpu-checkbox-label" title="${escapeHtml(grp.name)} · GPU ${gpu.local_id}">
-                        <div style="font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">GPU ${gpu.local_id}</div>
-                        <div style="height:3px;border-radius:2px;background:#e5e7eb;margin:4px 0 2px">
-                            <div style="width:${memPercent}%;height:100%;border-radius:2px;background:${barColor}"></div>
-                        </div>
-                        <div style="font-size:.78rem;color:#9ca3af">${memPercent}%</div>
-                        ${runningHtml}
-                    </label>
-                `;
-            });
-        });
-    }
-
-    // Run filter depending on current mode
-    toggleDeployModeUI();
-
-    // Restore scroll positions captured before the rebuild, so selecting a GPU
-    // (or the periodic refresh) no longer jumps the view back to the top.
-    if (gpuGrid) gpuGrid.scrollTop = _prevGridScroll;
-    if (gpuGrid && _prevWinScroll) window.scrollTo(0, _prevWinScroll);
-}
-
-window.toggleGpuGroup = function(wid) {
-    const gid = 'gpugrp_' + wid.replace(/[^a-zA-Z0-9]/g, '_');
-    const cardsEl = document.getElementById(`${gid}-cards`);
-    const iconEl = document.getElementById(`${gid}-icon`);
-    if (gpuGroupCollapsed.has(wid)) {
-        gpuGroupCollapsed.delete(wid);
-        if (cardsEl) cardsEl.style.display = '';
-        if (iconEl) iconEl.style.transform = '';
-    } else {
-        gpuGroupCollapsed.add(wid);
-        if (cardsEl) cardsEl.style.display = 'none';
-        if (iconEl) iconEl.style.transform = 'rotate(-90deg)';
-    }
+const fmt = {
+  int(v) { return Number.isFinite(+v) ? Math.round(+v).toLocaleString('en-US') : '—'; },
+  num(v, d = 1) {
+    if (!Number.isFinite(+v)) return '—';
+    const n = +v;
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+    return n.toFixed(d).replace(/\.0+$/, '');
+  },
+  pct(v) { return Number.isFinite(+v) ? `${(+v).toFixed(+v < 10 && +v > 0 ? 1 : 0)}%` : '—'; },
+  secs(v) {
+    if (!Number.isFinite(+v) || +v <= 0) return '—';
+    const s = +v;
+    if (s < 1) return `${Math.round(s * 1000)} ms`;
+    if (s < 60) return `${s.toFixed(s < 10 ? 2 : 1)} s`;
+    return `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+  },
+  gib(mib) { return Number.isFinite(+mib) ? `${(+mib / 1024).toFixed(+mib >= 10240 ? 0 : 1)} GiB` : '—'; },
+  window(s) { return s >= 3600 ? `${s / 3600}h` : s >= 60 ? `${s / 60}m` : `${s}s`; },
+  ago(iso) {
+    if (!iso) return '—';
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return esc(iso);
+    const s = (Date.now() - t) / 1000;
+    if (s < 90) return 'just now';
+    if (s < 5400) return `${Math.round(s / 60)} min ago`;
+    if (s < 172800) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} d ago`;
+  },
+  short(model) { return String(model || '').split('/').pop(); },
+  imageTag(image) { const s = String(image || ''); const i = s.lastIndexOf(':'); return i > 0 ? s.slice(i + 1) : s; },
 };
 
-window.toggleDeployModeUI = function () {
-    const isTp = document.getElementById('typeTp').checked;
-    const nodeSelector = document.getElementById('tpNodeSelector');
-    const helpText = document.getElementById('deployGpusHelp');
-    const tpContainer = document.getElementById('tpDisplayContainer');
-    const checkboxes = document.querySelectorAll('.gpu-checkbox');
-
-    // Highlight selected serving type card
-    const labelReplicas = document.getElementById('label-replicas');
-    const labelTp = document.getElementById('label-tp');
-    if (labelReplicas && labelTp) {
-        labelReplicas.style.borderColor = isTp ? '#e5e7eb' : '#3b82f6';
-        labelReplicas.style.background  = isTp ? '' : '#eff6ff';
-        labelTp.style.borderColor       = isTp ? '#3b82f6' : '#e5e7eb';
-        labelTp.style.background        = isTp ? '#eff6ff' : '';
-    }
-
-    if (isTp) {
-        nodeSelector.style.display = 'block';
-        tpContainer.style.display = 'block';
-        helpText.textContent = "1, 2, 4, 8개 GPU를 선택하세요. TP 수가 자동으로 계산됩니다.";
-        filterGpusByNode();
-    } else {
-        nodeSelector.style.display = 'none';
-        tpContainer.style.display = 'none';
-        helpText.textContent = "GPU를 선택하세요. 각 GPU에 독립적인 레플리카가 실행됩니다.";
-        checkboxes.forEach(cb => cb.nextElementSibling.style.display = 'inline-block');
-    }
-    validateDeployGpus();
+function meter(fraction, label) {
+  const f = Math.max(0, Math.min(1, +fraction || 0));
+  const cls = f >= 0.95 ? 'full' : f >= 0.8 ? 'hi' : '';
+  return `<div class="meter"><div class="meter-bar"><div class="meter-fill ${cls}" style="width:${(f * 100).toFixed(1)}%"></div></div><span class="meter-label">${label ?? fmt.pct(f * 100)}</span></div>`;
 }
-
-window.filterGpusByNode = function () {
-    const selectedNode = document.getElementById('deployTargetNode').value;
-    const checkboxes = document.querySelectorAll('.gpu-checkbox');
-
-    checkboxes.forEach(cb => {
-        if (!selectedNode || cb.getAttribute('data-node') === selectedNode) {
-            cb.nextElementSibling.style.display = 'inline-block';
-        } else {
-            cb.nextElementSibling.style.display = 'none';
-            cb.checked = false;
-        }
-    });
-    validateDeployGpus();
+// Per-instance metric cells. When the latest scrape of a worker failed, central
+// keeps its last good numbers (metrics_status "stale") or has none ("missing");
+// show that instead of zeros, which read as "healthy but idle".
+function instNum(i, v) {
+  if (i.metrics_status === 'missing') return '<span class="muted">—</span>';
+  return i.metrics_status === 'stale' ? `<span class="muted">${fmt.int(v)}</span>` : fmt.int(v);
 }
-
-window.validateDeployGpus = function () {
-    const isTp = document.getElementById('typeTp').checked;
-    const selectedCount = document.querySelectorAll('.gpu-checkbox:checked').length;
-    const deployBtn = document.querySelector('button[onclick="submitDeployment()"]');
-
-    if (isTp) {
-        const tpInput = document.getElementById('deployTp');
-        const warning = document.getElementById('tpWarningText');
-
-        tpInput.value = selectedCount || 1;
-
-        const validTp = [1, 2, 4, 8].includes(selectedCount);
-        if (!validTp && selectedCount > 0) {
-            warning.style.display = 'block';
-            deployBtn.disabled = true;
-        } else {
-            warning.style.display = 'none';
-            deployBtn.disabled = false;
-        }
-    } else {
-        deployBtn.disabled = false;
-    }
+function instKv(i) {
+  return i.metrics_status === 'missing' ? '<span class="muted">—</span>' : meter((+i.kv_cache_usage_pct || 0) / 100);
 }
-
-function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, ch => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    }[ch]));
+function instMetricsNote(i) {
+  if (i.metrics_status === 'stale') return `<div class="cell-sub" title="The last metrics scrape of this worker failed; numbers are from its last successful one.">metrics ${fmt.int(i.metrics_age_s)}s old</div>`;
+  if (i.metrics_status === 'missing') return '<div class="cell-sub">no metrics yet</div>';
+  return '';
 }
+function statusDot(kind, text) { return `<span class="status"><span class="dot dot-${kind}"></span>${esc(text)}</span>`; }
+function badge(text, kind = '') { return `<span class="badge ${kind ? 'badge-' + kind : ''}">${esc(text)}</span>`; }
 
-
-
-// ─── Dynamo frontend status (dashboard) ────────────────────────────────
-function fmtNum(v) {
-    if (v === null || v === undefined || v === '') return '—';
-    const n = Number(v);
-    if (!isFinite(n)) return '—';
-    if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-    if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k';
-    return String(Math.round(n));
+// ── API ─────────────────────────────────────────────────────────────────────
+async function request(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const detail = data && typeof data === 'object' ? (data.detail || data.error || JSON.stringify(data)) : (text || res.statusText);
+    const err = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
 }
-
-// Base URL a client outside should call. Through the gateway the dashboard and
-// /v1 share one origin, so central reports that origin as `public_url` (derived
-// from the X-Forwarded-* headers) and every example on this page uses it — the
-// domain the operator typed, not an internal IP. Falls back to central's view of
-// the frontend when the page is opened directly on central.
-function frontendBaseUrl() {
-    const pub = frontendInfo && frontendInfo.public_url;
-    if (pub) return String(pub).replace(/\/+$/, '');
-    const raw = frontendInfo && frontendInfo.url;
-    if (raw) {
-        try {
-            const u = new URL(raw);
-            const local = /^(127\.|0\.0\.0\.0$|localhost$|\[::1\]$|::1$)/.test(u.hostname);
-            const port = u.port || '11434';
-            if (!local) return `${u.protocol}//${u.host}`.replace(/\/+$/, '');
-            return `${u.protocol}//${window.location.hostname}:${port}`;
-        } catch (e) { /* fall through to the default below */ }
-    }
-    return `http://${window.location.hostname}:11434`;
-}
-
-function renderFrontendStatus() {
-    const el = document.getElementById('frontend-status');
-    if (!el) return;
-    const fe = frontendInfo;
-    const models = (fe && Array.isArray(fe.models)) ? fe.models : [];
-    const metrics = (fe && fe.metrics) || {};
-    const instanceCount = models.reduce((s, m) => s + (Number(m.instances) || 0), 0);
-    const healthy = fe ? !!fe.healthy : false;
-    const color = !fe ? '#9ca3af' : healthy ? '#22c55e' : '#ef4444';
-    const label = !fe ? 'Unknown' : healthy ? 'Healthy' : 'Unreachable';
-
-    const modelRows = models.length === 0
-        ? '<div class="text-muted small px-3 pb-3">No models registered on the frontend.</div>'
-        : `<div class="fe-model-list">${models.map(m => `
-            <div class="fe-model-row">
-                <span class="status-dot" style="background:${m.ready ? '#22c55e' : '#f59e0b'}"></span>
-                <span class="font-monospace small text-truncate" title="${escapeHtml(m.id)}">${escapeHtml(m.id)}</span>
-                <span class="text-muted small font-monospace">${escapeHtml(m.namespace ?? '—')}</span>
-                <span class="badge bg-light text-secondary border">${fmtNum(m.instances)} inst</span>
-            </div>`).join('')}</div>`;
-
-    el.innerHTML = `
-        <div class="stat-strip">
-            <div class="stat-item">
-                <div class="val" style="color:${color}"><span class="status-dot" style="background:${color}"></span>${escapeHtml(label)}</div>
-                <div class="lbl">Frontend</div>
-            </div>
-            <div class="stat-item">
-                <div class="val">${escapeHtml((fe && fe.router_mode) || '—')}</div>
-                <div class="lbl">Router mode</div>
-            </div>
-            <div class="stat-item">
-                <div class="val">${models.length}</div>
-                <div class="lbl">Models</div>
-            </div>
-            <div class="stat-item">
-                <div class="val">${instanceCount}</div>
-                <div class="lbl">Instances</div>
-            </div>
-            <div class="stat-item">
-                <div class="val">${fmtNum(metrics.active_requests)}</div>
-                <div class="lbl">Active req</div>
-            </div>
-            <div class="stat-item">
-                <div class="val">${fmtNum(metrics.queued_requests)}</div>
-                <div class="lbl">Queued req</div>
-            </div>
-            <div class="stat-item stat-item-url">
-                <div class="val font-monospace" style="font-size:.92rem">${escapeHtml(frontendBaseUrl())}/v1</div>
-                <div class="lbl">Base URL</div>
-            </div>
-        </div>
-        ${modelRows}`;
-}
-
-// ─── Deployments (per host) ────────────────────────────────────────────
-// Global GPU ids are `<worker_id>-<local_index>`.
-function widOfGpu(globalGpuId) {
-    const g = String(globalGpuId || '');
-    const i = g.lastIndexOf('-');
-    return i >= 0 ? g.substring(0, i) : g;
-}
-function gpuIndexOf(globalGpuId) {
-    const g = String(globalGpuId || '');
-    const i = g.lastIndexOf('-');
-    return i >= 0 ? g.substring(i + 1) : g;
-}
-function hostDisplayName(wid) {
-    const ep = endpoints && endpoints[wid];
-    return (ep && ep.name) || wid;
-}
-// Stable per-host key: used both for the "stop all on host" action map and as a
-// row class, so stopping a host can fade its rows immediately.
-function hostKeyOf(wid) {
-    return ('h_' + String(wid)).replace(/[^a-zA-Z0-9_]/g, '_');
-}
-// Container names are `<engine>_<deployId>_<worker>_<gpu>` (worker/manager.py);
-// the prefix follows the deployment engine or dynamo instances never match and
-// show as "Starting" with no logs.
-function enginePrefix(engine) {
-    const e = String(engine || 'dynamo').toLowerCase();
-    return e === 'dynamo' ? 'dynamo' : e === 'ollama' ? 'ollama' : 'vllm';
-}
-function engineBadge(engine) {
-    const e = String(engine || 'dynamo').toUpperCase();
-    if (e === 'DYNAMO') return '<span class="badge bg-success" title="Served through the Dynamo frontend">DYNAMO</span>';
-    if (e === 'VLLM') return '<span class="badge bg-secondary" title="Legacy: direct endpoint, not served by the frontend">VLLM</span>';
-    return `<span class="badge bg-light text-secondary border">${escapeHtml(e)}</span>`;
-}
-function statusDot(isRunning) {
-    return isRunning
-        ? '<span class="st-dot-wrap"><span class="status-dot" style="background:#22c55e"></span><span class="small">Running</span></span>'
-        : '<span class="st-dot-wrap"><span class="status-dot" style="background:#f59e0b"></span><span class="small text-muted">Starting</span></span>';
-}
-
-function renderDeployments() {
-    const container = document.getElementById('deployments-container');
-    if (!container) return;
-
-    if (!deployments || deployments.length === 0) {
-        container.innerHTML = '<div class="card"><div class="p-3 text-muted mb-0">No active deployments.</div></div>';
-        return;
-    }
-
-    // One entry per instance: a replica group has one container per GPU, a TP
-    // deployment has a single container spanning all of its GPUs.
-    const instances = [];
-    deployments.forEach(dep => {
-        const gpuList = dep.gpus || [];
-        const multi = (dep.deployment_type || '').toLowerCase() === 'replicas' && gpuList.length > 1;
-        if (multi) {
-            gpuList.forEach(gpu => instances.push({ dep, gpu, gpus: [gpu], wid: widOfGpu(gpu), multi: true }));
-        } else {
-            const first = gpuList[0] || '';
-            instances.push({ dep, gpu: first, gpus: gpuList, wid: widOfGpu(first), multi: false });
-        }
-    });
-
-    // host -> (deployment id -> instances)
-    const hosts = new Map();
-    instances.forEach(inst => {
-        if (!hosts.has(inst.wid)) hosts.set(inst.wid, new Map());
-        const byDep = hosts.get(inst.wid);
-        if (!byDep.has(inst.dep.id)) byDep.set(inst.dep.id, []);
-        byDep.get(inst.dep.id).push(inst);
-    });
-    const sortedHosts = [...hosts.entries()]
-        .sort((a, b) => hostDisplayName(a[0]).localeCompare(hostDisplayName(b[0])));
-
-    container.innerHTML = sortedHosts.map(([wid, byDep]) => {
-        const epKey = hostKeyOf(wid);
-        const hostInstances = [...byDep.values()].flat();
-        _endpointActions.set(epKey, hostInstances);
-        const collapsed = hostGroupCollapsed.has(wid);
-        const body = collapsed ? 'display:none' : '';
-        const caret = collapsed ? 'transform:rotate(-90deg)' : '';
-        const depCount = byDep.size;
-        const healthy = hostInstances.filter(i => instanceHealthy(i)).length;
-
-        const groups = [...byDep.values()]
-            .sort((a, b) => (a[0].dep.name || '').localeCompare(b[0].dep.name || ''))
-            .map(list => renderDeploymentGroup(list))
-            .join('');
-
-        return `
-            <div class="card dep-host-group mb-3">
-                <div class="dep-host-head" data-wid="${escapeHtml(wid)}">
-                    <i class="fa-solid fa-chevron-down" style="font-size:.72rem;color:#6b7280;transition:transform .2s;${caret}"></i>
-                    <span class="fw-semibold">${escapeHtml(hostDisplayName(wid))}</span>
-                    <span class="badge bg-secondary" style="font-size:.72rem">${depCount} deployment${depCount > 1 ? 's' : ''}</span>
-                    <span class="badge bg-light text-secondary border" style="font-size:.72rem">${healthy}/${hostInstances.length} instances running</span>
-                    <button class="btn btn-outline-danger btn-sm ms-auto" data-stop-host="${escapeHtml(epKey)}" title="이 호스트의 모든 인스턴스 종료">
-                        <i class="fa-solid fa-stop me-1"></i>Stop all on host
-                    </button>
-                </div>
-                <div class="dep-host-body" style="${body}">
-                    <table class="table table-sm inst-table mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="small text-muted fw-semibold">모델 / Served name</th>
-                                <th class="small text-muted fw-semibold d-none d-md-table-cell">엔진</th>
-                                <th class="small text-muted fw-semibold">상태</th>
-                                <th class="small text-muted fw-semibold">GPU</th>
-                                <th class="small text-muted fw-semibold text-end">액션</th>
-                            </tr>
-                        </thead>
-                        <tbody>${groups}</tbody>
-                    </table>
-                </div>
-            </div>`;
-    }).join('');
-
-    container.querySelectorAll('.dep-host-head').forEach(el => {
-        el.addEventListener('click', (e) => {
-            if (e.target.closest('button')) return;
-            toggleHostGroup(el.dataset.wid);
-        });
-    });
-    container.querySelectorAll('button[data-stop-host]').forEach(btn => {
-        btn.addEventListener('click', () => stopEndpoint(btn.dataset.stopHost, btn));
-    });
-}
-
-// Instance health comes from the deployment node whose container name matches
-// this instance (`<engine>_<deployId>_<worker>_<gpu>`); single-container
-// deployments (TP, single replica) use the deployment's only node.
-function instanceContainerName(inst) {
-    if (!inst.multi) {
-        const node = (inst.dep.nodes || [])[0];
-        return node ? node.name : null;
-    }
-    return `${enginePrefix(inst.dep.engine)}_${inst.dep.id}_${widOfGpu(inst.gpu)}_${gpuIndexOf(inst.gpu)}`;
-}
-function instanceHealthy(inst) {
-    const nodes = inst.dep.nodes || [];
-    if (!inst.multi) return nodes.length > 0 ? !!nodes[0].is_healthy : false;
-    const name = instanceContainerName(inst);
-    const node = nodes.find(n => n.name === name);
-    return node ? !!node.is_healthy : false;
-}
-
-function renderDeploymentGroup(list) {
-    const dep = list[0].dep;
-    const dtype = (dep.deployment_type || '').toUpperCase();
-    const dtypeColor = dtype === 'TP' ? 'bg-primary' : 'bg-secondary';
-    const depStopping = _stopping.has(dep.id);
-
-    const meta = [];
-    if (dep.max_len) meta.push(`max_len ${escapeHtml(dep.max_len)}`);
-    if (dep.gpu_util) meta.push(`gpu_util ${escapeHtml(dep.gpu_util)}`);
-    if (dep.block_size) meta.push(`block ${escapeHtml(dep.block_size)}`);
-    if (dep.reasoning_parser) meta.push(`reasoning ${escapeHtml(dep.reasoning_parser)}`);
-    if (dep.tool_call_parser) meta.push(`tools ${escapeHtml(dep.tool_call_parser)}`);
-    if (dep.image) meta.push(escapeHtml(dep.image));
-
-    const depStopBtn = depStopping
-        ? '<button class="btn btn-sm btn-outline-danger" disabled><i class="fa-solid fa-spinner fa-spin"></i></button>'
-        : `<button class="btn btn-sm btn-outline-danger" data-stop-dep="${escapeHtml(dep.id)}"
-               title="배포 전체 종료 (모든 호스트)"><i class="fa-solid fa-stop me-1"></i>Stop deployment</button>`;
-
-    const head = `
-        <tr class="dep-head-row">
-            <td colspan="5">
-                <div class="dep-head">
-                    <span class="fw-semibold">${escapeHtml(dep.name)}</span>
-                    <span class="font-monospace text-muted" style="font-size:.78rem">${escapeHtml(dep.id)}</span>
-                    ${engineBadge(dep.engine)}
-                    <span class="badge ${dtypeColor}">${escapeHtml(dtype || 'REPLICAS')}</span>
-                    ${dep.is_embedding ? '<span class="badge bg-info text-dark">EMBEDDING</span>' : ''}
-                    <span class="ms-auto">${depStopBtn}</span>
-                </div>
-                ${meta.length ? `<div class="dep-head-meta font-monospace">${meta.join(' · ')}</div>` : ''}
-            </td>
-        </tr>`;
-
-    const rows = list.map(inst => {
-        const dep2 = inst.dep;
-        const running = instanceHealthy(inst);
-        const container = instanceContainerName(inst);
-        const stopKey = inst.multi ? `${dep2.id}:${inst.gpu}` : dep2.id;
-        const stopping = _stopping.has(stopKey);
-        const rowStyle = stopping ? 'opacity:.3;pointer-events:none' : '';
-        const stopBtn = stopping
-            ? '<button class="btn btn-sm btn-outline-danger" disabled><i class="fa-solid fa-spinner fa-spin"></i></button>'
-            : inst.multi
-                ? `<button class="btn btn-sm btn-outline-danger" data-stop-gpu="${escapeHtml(dep2.id)}" data-gpu="${escapeHtml(inst.gpu)}" title="이 GPU의 인스턴스만 종료"><i class="fa-solid fa-stop"></i></button>`
-                : `<button class="btn btn-sm btn-outline-danger" data-stop-dep="${escapeHtml(dep2.id)}" title="이 인스턴스(=배포) 종료"><i class="fa-solid fa-stop"></i></button>`;
-        const served = dep2.served_model_name || dep2.model;
-        const gpuBadges = (inst.gpus || []).map(g =>
-            `<span class="badge bg-light text-secondary border me-1" style="font-size:.78rem">GPU ${escapeHtml(gpuIndexOf(g))}</span>`).join('');
-
-        return `
-            <tr class="ep-${escapeHtml(hostKeyOf(inst.wid))}" style="${rowStyle}">
-                <td>
-                    <div class="small text-break" title="${escapeHtml(dep2.model)}">${escapeHtml(dep2.model)}</div>
-                    <div class="small text-break" style="color:#94a3b8" title="${escapeHtml(served)}">↳ ${escapeHtml(served)}</div>
-                </td>
-                <td class="d-none d-md-table-cell">${engineBadge(dep2.engine)}</td>
-                <td>${statusDot(running)}</td>
-                <td>${gpuBadges || '<span class="text-muted">—</span>'}</td>
-                <td class="text-end text-nowrap">
-                    <button class="btn btn-sm btn-outline-secondary me-1" data-logs-dep="${escapeHtml(dep2.id)}"
-                        data-container="${escapeHtml(container || '')}" title="Logs"><i class="fa-solid fa-terminal"></i></button>
-                    ${stopBtn}
-                </td>
-            </tr>`;
-    }).join('');
-
-    return head + rows;
-}
-
-window.toggleHostGroup = function (wid) {
-    if (hostGroupCollapsed.has(wid)) hostGroupCollapsed.delete(wid);
-    else hostGroupCollapsed.add(wid);
-    renderDeployments();
+const api = {
+  get: (p) => request('GET', p),
+  post: (p, b) => request('POST', p, b ?? {}),
+  del: (p) => request('DELETE', p),
 };
 
-// Delegated actions for the deployment list (rebuilt on every poll, so no
-// per-row listeners are kept around).
+// ── toasts & dialogs ─────────────────────────────────────────────────────────
+function toast(message, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'bad' ? 9000 : 4500);
+}
+
+// `html` is inserted as is (block content, e.g. a .codeblock); `body` is
+// wrapped in <p>. `cancelText: null` makes an information-only dialog.
+function dialog({ title, body = '', html = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false, input = null, wide = false }) {
+  const dlg = $('#dialog');
+  dlg.classList.toggle('dialog-wide', wide);
+  dlg.innerHTML = `
+    <form method="dialog">
+      <div class="dialog-body">
+        <h3>${esc(title)}</h3>
+        ${body ? `<p>${body}</p>` : ''}
+        ${html}
+        ${input ? `<div class="field"><label>${esc(input.label || '')}</label><input class="input" name="value" value="${esc(input.value || '')}" autocomplete="off"></div>` : ''}
+      </div>
+      <div class="dialog-foot">
+        ${cancelText ? `<button class="btn" value="cancel">${esc(cancelText)}</button>` : ''}
+        <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" value="ok">${esc(confirmText)}</button>
+      </div>
+    </form>`;
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => {
+      if (dlg.returnValue !== 'ok') return resolve(input ? null : false);
+      resolve(input ? ($('input[name=value]', dlg)?.value.trim() || null) : true);
+    }, { once: true });
+    dlg.showModal();
+    (input ? $('input[name=value]', dlg) : $('button[value=ok]', dlg))?.focus();
+  });
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard', 'ok'); }
+  catch { toast('Copy failed — select the text manually', 'bad'); }
+}
 document.addEventListener('click', (e) => {
-    const logsBtn = e.target.closest && e.target.closest('button[data-logs-dep]');
-    if (logsBtn) {
-        viewLogs(logsBtn.dataset.logsDep, logsBtn.dataset.container || undefined);
-        return;
-    }
-    const depBtn = e.target.closest && e.target.closest('button[data-stop-dep]');
-    if (depBtn) {
-        stopDeployment(depBtn.dataset.stopDep, depBtn);
-        return;
-    }
-    const gpuBtn = e.target.closest && e.target.closest('button[data-stop-gpu]');
-    if (gpuBtn) stopReplica(gpuBtn.dataset.stopGpu, gpuBtn.dataset.gpu, gpuBtn);
+  const b = e.target.closest('[data-copy]');
+  if (b) { e.preventDefault(); copyText(b.dataset.copy); }
 });
 
-
-
-// ─── API page (Dynamo frontend) ────────────────────────────────────────
-// Models come from GET /api/frontend (the ids clients pass in the `model`
-// field). Capability is inferred from the model name — the frontend's
-// /v1/models does not expose a task per model.
-function gwEndpointKind(model) {
-    const m = (model || '').toLowerCase();
-    return /(embed|embedding|sentence-transformers|bge[-_]|e5[-_]|gte[-_])/.test(m)
-        ? 'embedding' : 'chat';
+// ── polling (pauses while the tab is hidden) ────────────────────────────────
+const pollers = [];
+function poll(fn, ms) {
+  const tick = async () => { if (!document.hidden) { try { await fn(); } catch (e) { console.warn(e); } } };
+  pollers.push(setInterval(tick, ms));
+  return tick;
 }
-let gwSelectedModelId = null;
-let gwExampleLang = 'curl';
-let gwTestAbort = null;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollers.length && window.dispatchEvent(new Event('omni:refresh'));
+});
 
-// Frontend models, enriched with what central knows about the deployments
-// behind each served name (engine, replica health). Falls back to the
-// deployment list alone when /api/frontend is unavailable.
-function gwModels() {
-    const byServed = new Map();
-    (deployments || []).filter(d => d.status === 'running').forEach(d => {
-        const key = d.served_model_name || d.model;
-        if (!byServed.has(key)) byServed.set(key, []);
-        byServed.get(key).push(d);
-    });
-
-    const feModels = (frontendInfo && Array.isArray(frontendInfo.models)) ? frontendInfo.models : null;
-    const rows = (feModels || [...byServed.keys()].map(id => ({ id, instances: null, ready: null, namespace: null })))
-        .map(m => {
-            const deps = byServed.get(m.id) || [];
-            const nodes = deps.flatMap(d => d.nodes || []);
-            return {
-                id: m.id,
-                namespace: m.namespace ?? null,
-                ready: m.ready ?? null,
-                instances: m.instances ?? nodes.length,
-                healthy: nodes.filter(n => n.is_healthy).length,
-                total: nodes.length,
-                engine: deps.length ? (deps[0].engine || 'dynamo') : null,
-                kind: gwEndpointKind(m.id + ' ' + deps.map(d => d.model).join(' ')),
-            };
-        });
-    rows.sort((a, b) => a.id.localeCompare(b.id));
-    return rows;
+// ── shared data model ───────────────────────────────────────────────────────
+/** Everything the topology views need, fetched in parallel. */
+async function loadTopology() {
+  const [endpoints, deployments, frontend, instances] = await Promise.all([
+    api.get('/api/endpoints'), api.get('/api/deployments'),
+    api.get('/api/frontend').catch(() => null), api.get('/api/instances').catch(() => []),
+  ]);
+  const hosts = Object.values(endpoints || {});
+  const gpuOwner = new Map();   // "worker-gpu" -> deployment
+  for (const d of deployments) for (const g of d.gpus || []) gpuOwner.set(g, d);
+  const hostName = (wid) => (endpoints[wid] && endpoints[wid].name) || wid;
+  updateSidebar(frontend);
+  return { endpoints, hosts, deployments, frontend, instances, gpuOwner, hostName };
 }
 
-// Legacy vLLM deployments never appear on the frontend — they serve their own
-// HTTPS endpoint. Listed separately so the page doesn't imply they are routed.
-function gwLegacyDeployments() {
-    const feIds = new Set(((frontendInfo && frontendInfo.models) || []).map(m => m.id));
-    return (deployments || []).filter(d =>
-        d.status === 'running' &&
-        String(d.engine || 'dynamo').toLowerCase() === 'vllm' &&
-        !feIds.has(d.served_model_name || d.model));
+function updateSidebar(fe) {
+  const dot = $('#fe-dot'), label = $('#fe-label'), sub = $('#fe-sub');
+  if (!dot) return;
+  if (!fe) { dot.className = 'dot dot-bad'; label.textContent = 'Frontend unreachable'; sub.textContent = ''; return; }
+  dot.className = `dot ${fe.healthy ? 'dot-ok' : 'dot-bad'}`;
+  label.textContent = fe.healthy ? 'Frontend healthy' : 'Frontend down';
+  const models = (fe.models || []).length;
+  sub.textContent = `${models} model${models === 1 ? '' : 's'} · ${fe.router_mode || ''}`;
 }
 
-function renderGateway() {
-    const listEl = document.getElementById('gw-models-list');
-    if (!listEl) return;
+const isOnline = (h) => h.status === 'active' && h.online !== false;
+function offlineBadge(h) { return h.online === false ? ` <span class="badge badge-bad" title="Last heartbeat ${esc(fmt.ago(h.last_seen))}">offline</span>` : ''; }
 
-    const baseEl = document.getElementById('gw-base-url');
-    if (baseEl) baseEl.textContent = `${frontendBaseUrl()}/v1`;
-    const stateEl = document.getElementById('gw-frontend-state');
-    if (stateEl) {
-        const fe = frontendInfo;
-        const ok = fe ? !!fe.healthy : false;
-        stateEl.className = 'badge ' + (!fe ? 'bg-secondary' : ok ? 'bg-success' : 'bg-danger');
-        stateEl.textContent = !fe ? 'frontend: unknown' : ok ? 'frontend: healthy' : 'frontend: unreachable';
-    }
-
-    const models = gwModels();
-    const legacy = gwLegacyDeployments();
-    if (models.length === 0) {
-        listEl.innerHTML = '<div class="text-muted small">No models are registered on the frontend.</div>'
-            + renderLegacyList(legacy);
-        document.getElementById('gw-example-card').style.display = 'none';
-        document.getElementById('gw-test-card').style.display = 'none';
-        return;
-    }
-
-    const groups = { chat: [], embedding: [] };
-    for (const m of models) groups[m.kind].push(m);
-    const groupMeta = {
-        chat:      { label: 'Chat completions', icon: 'fa-comments',      path: '/v1/chat/completions' },
-        embedding: { label: 'Embeddings',       icon: 'fa-vector-square', path: '/v1/embeddings' },
-    };
-    const sections = Object.keys(groups)
-        .filter(k => groups[k].length > 0)
-        .sort((a, b) => groups[b].length - groups[a].length);
-
-    listEl.innerHTML = sections.map(kind => {
-        const meta = groupMeta[kind];
-        const rows = groups[kind].map(m => {
-            const sel = m.id === gwSelectedModelId ? 'selected' : '';
-            const unhealthy = m.total > 0 && m.healthy < m.total;
-            const health = m.total > 0 ? `${m.healthy}/${m.total}` : `${fmtNum(m.instances)}`;
-            return `<div class="gw-deploy-row ${sel}" data-name="${encodeURIComponent(m.id)}" onclick="gwSelectModel(decodeURIComponent(this.dataset.name))">
-                <div class="gw-deploy-name">${escapeHtml(m.id)}</div>
-                <div class="gw-deploy-meta">
-                    <span title="${escapeHtml(m.namespace || '')}">${escapeHtml(m.namespace || '—')}</span>
-                    <span><span class="gw-deploy-status ${unhealthy ? 'unhealthy' : ''}"></span>${escapeHtml(health)} instances</span>
-                </div>
-            </div>`;
-        }).join('');
-        return `<div class="gw-deploy-group">
-            <div class="gw-group-head">
-                <i class="fa-solid ${meta.icon}"></i><span>${meta.label}</span>
-                <span class="badge bg-light text-secondary border">${meta.path}</span>
-                <span class="ms-auto text-muted">${groups[kind].length}</span>
-            </div>
-            ${rows}
-        </div>`;
-    }).join('') + renderLegacyList(legacy);
-
-    if (!gwSelectedModelId || !models.some(m => m.id === gwSelectedModelId)) {
-        gwSelectModel(models[0].id);
-    } else {
-        gwRefreshExample();
-    }
+function deploymentStatus(dep) {
+  const nodes = dep.nodes || [];
+  const healthy = nodes.filter((n) => n.is_healthy).length;
+  if (nodes.length && healthy === nodes.length) return { kind: 'ok', text: 'Serving' };
+  if (healthy > 0) return { kind: 'warn', text: `${healthy}/${nodes.length} healthy` };
+  if ((dep.status || '') === 'starting') return { kind: 'warn', text: 'Starting' };
+  return { kind: 'bad', text: dep.status ? dep.status[0].toUpperCase() + dep.status.slice(1) : 'Unhealthy' };
 }
 
-function renderLegacyList(legacy) {
-    if (!legacy || legacy.length === 0) return '';
-    const rows = legacy.map(d => {
-        const served = d.served_model_name || d.model;
-        const nodes = d.nodes || [];
-        const urls = nodes.map(n => `${n.host}:${n.port}`).join(', ');
-        return `<div class="gw-deploy-row" style="cursor:default;opacity:.85">
-            <div class="gw-deploy-name">${escapeHtml(served)}</div>
-            <div class="gw-deploy-meta"><span title="${escapeHtml(urls)}">${escapeHtml(urls || '—')}</span></div>
-        </div>`;
-    }).join('');
-    return `<div class="gw-deploy-group">
-        <div class="gw-group-head">
-            <i class="fa-solid fa-triangle-exclamation"></i><span>Legacy (vllm)</span>
-            <span class="badge bg-light text-secondary border">direct endpoint — no gateway</span>
-            <span class="ms-auto text-muted">${legacy.length}</span>
+function gpuLabelOf(dep) {
+  const byHost = {};
+  for (const g of dep.gpus || []) {
+    const i = g.lastIndexOf('-');
+    (byHost[g.slice(0, i)] = byHost[g.slice(0, i)] || []).push(+g.slice(i + 1));
+  }
+  return Object.entries(byHost).map(([h, ids]) => {
+    ids.sort((a, b) => a - b);
+    const contiguous = ids.length > 2 && ids[ids.length - 1] - ids[0] === ids.length - 1;
+    return { host: h, label: contiguous ? `${ids[0]}–${ids[ids.length - 1]}` : ids.join(', '), count: ids.length };
+  });
+}
+
+function topologyText(dep) {
+  const cfg = dep.config || {};
+  const dp = +(cfg.dp || dep.dp || 1);
+  const nGpus = (dep.gpus || []).length;
+  const tp = nGpus ? Math.max(1, Math.round(nGpus / dp)) : +(cfg.tp || dep.tp || 1);
+  if ((dep.deployment_type || '') === 'replicas') {
+    const n = (dep.gpus || []).length;
+    return `${n} replica${n === 1 ? '' : 's'} · TP1`;
+  }
+  return [`TP${tp}`, dp > 1 ? `DP${dp}` : '', (cfg.expert_parallel ?? dep.expert_parallel) ? 'EP' : ''].filter(Boolean).join(' × ').replace(' × EP', ' + EP');
+}
+
+// ── Chart.js theming ────────────────────────────────────────────────────────
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const charts = {};
+function upsertChart(id, config) {
+  const canvas = document.getElementById(id);
+  if (!canvas || !window.Chart) return;
+  if (charts[id] && charts[id].canvas === canvas) {
+    charts[id].data = config.data;
+    charts[id].update('none');
+    return;
+  }
+  if (charts[id]) charts[id].destroy();
+  const grid = cssVar('--chart-grid'), text = cssVar('--text-3');
+  Chart.defaults.font.family = cssVar('--font') || 'Inter, sans-serif';
+  Chart.defaults.font.size = 11.5;
+  Chart.defaults.color = text;
+  const base = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { display: false }, tooltip: { padding: 8, boxPadding: 4 } },
+    scales: {
+      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 18 }, border: { color: grid } },
+      y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { maxTicksLimit: 5 } },
+    },
+  };
+  charts[id] = new Chart(canvas, { ...config, options: deepMerge(base, config.options || {}) });
+}
+function deepMerge(a, b) {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = v && typeof v === 'object' && !Array.isArray(v) ? deepMerge(a[k] || {}, v) : v;
+  return out;
+}
+function timeLabel(ts, spanS) {
+  const d = new Date(ts * 1000);
+  return spanS > 6 * 3600
+    ? d.toLocaleString('en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(spanS <= 300 ? { second: '2-digit' } : {}) });
+}
+function rpsChart(id, history) {
+  const samples = (history && history.samples) || [];
+  const span = history?.window_seconds || 3600;
+  const color = cssVar('--chart-1');
+  upsertChart(id, {
+    type: 'line',
+    data: {
+      labels: samples.map((s) => timeLabel(s.ts, span)),
+      datasets: [{ data: samples.map((s) => s.rps), borderColor: color, backgroundColor: color + '22', fill: true, pointRadius: 0, borderWidth: 1.6, tension: 0.25 }],
+    },
+    options: { plugins: { tooltip: { callbacks: { label: (c) => ` ${(+c.parsed.y).toFixed(2)} req/s` } } } },
+  });
+}
+function setChartEmpty(id, empty, text = 'No requests in this window') {
+  const box = document.getElementById(id)?.parentElement;
+  if (!box) return;
+  let el = box.querySelector('.chart-empty');
+  if (empty && !el) { el = document.createElement('div'); el.className = 'chart-empty'; box.appendChild(el); }
+  if (el) { el.textContent = text; el.hidden = !empty; }
+}
+function histChart(id, buckets, color) {
+  const rows = (buckets || []).filter((b) => b.le !== '+Inf' || b.count > 0);
+  setChartEmpty(id, !rows.some((b) => b.count > 0));
+  upsertChart(id, {
+    type: 'bar',
+    data: {
+      labels: rows.map((b) => (b.le === '+Inf' ? '> max' : +b.le === 0 ? '0' : `≤ ${fmt.secs(+b.le)}`)),
+      datasets: [{ data: rows.map((b) => b.count), backgroundColor: color, borderRadius: 3, maxBarThickness: 28 }],
+    },
+    options: { plugins: { tooltip: { callbacks: { label: (c) => ` ${c.parsed.y} requests` } } } },
+  });
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Pages
+// ═════════════════════════════════════════════════════════════════════════════
+const pages = {};
+
+// ── Overview ────────────────────────────────────────────────────────────────
+pages.overview = async () => {
+  view().innerHTML = `
+    <div class="page-head">
+      <div><h1>Overview</h1><p>Inference traffic through the Dynamo frontend and where models run.</p></div>
+      <div class="page-actions"><a class="btn" href="/metrics">Metrics</a><a class="btn btn-primary" href="/deploy">Deploy model</a></div>
+    </div>
+    <div class="kpis" id="ov-kpis"><div class="skeleton">Loading…</div></div>
+    <div class="section panel">
+      <div class="panel-head"><h3>Request rate</h3><span class="sub">last hour · all models</span></div>
+      <div class="chart-box"><canvas id="ov-rps"></canvas></div>
+    </div>
+    <div class="section"><div class="section-head"><h2>Models</h2><a class="hint" href="/models">Manage →</a></div><div class="panel" id="ov-models"></div></div>
+    <div class="section"><div class="section-head"><h2>Hosts</h2><a class="hint" href="/hosts">Manage →</a></div><div class="panel" id="ov-hosts"></div></div>`;
+
+  const refresh = async () => {
+    const [topo, stats, hist] = await Promise.all([
+      loadTopology(), api.get('/api/prometheus_stats?window=300').catch(() => null), api.get('/api/rps_history?window=3600').catch(() => null),
+    ]);
+    renderOverviewKpis(topo, stats);
+    rpsChart('ov-rps', hist);
+    renderOverviewModels(topo);
+    renderOverviewHosts(topo);
+  };
+  window.addEventListener('omni:refresh', refresh);
+  await refresh();
+  poll(refresh, 10000);
+};
+
+function renderOverviewKpis(topo, s) {
+  const insts = topo.instances || [];
+  const healthy = insts.filter((i) => i.healthy).length;
+  const allGpus = topo.hosts.filter(isOnline).flatMap((h) => (h.gpus || []).map((g) => `${h.id}-${g.id}`));
+  const used = allGpus.filter((g) => topo.gpuOwner.has(g)).length;
+  const tokps = s && s.window_seconds ? s.output_tokens_window / s.window_seconds : null;
+  $('#ov-kpis').innerHTML = [
+    ['Requests / s', s ? fmt.num(s.rps_window, 2) : '—', s ? `${fmt.int(s.requests_window)} in last 5 min` : ''],
+    ['Output tokens / s', tokps == null ? '—' : fmt.num(tokps, 0), 'last 5 min'],
+    ['TTFT p50 / p95', s ? `${fmt.secs(s.ttft_p50_s)}` : '—', s ? `p95 ${fmt.secs(s.ttft_p95_s)}` : ''],
+    ['In flight', s ? fmt.int(s.active_requests) : '—', s ? `${fmt.int(s.queued_requests)} queued` : ''],
+    ['Instances', `${healthy}<small>/ ${insts.length}</small>`, 'healthy'],
+    ['GPUs allocated', `${used}<small>/ ${allGpus.length}</small>`, (() => { const on = topo.hosts.filter(isOnline).length, off = topo.hosts.filter((h) => h.status === 'active' && !isOnline(h)).length; return `${on} hosts online${off ? ` · ${off} offline` : ''}`; })()],
+  ].map(([l, v, sub]) => `<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-value">${v}</div><div class="kpi-sub">${esc(sub)}</div></div>`).join('');
+}
+
+function modelRows(topo) {
+  // Union of what the frontend serves and what central has deployed.
+  const byModel = new Map();
+  for (const m of topo.frontend?.models || []) byModel.set(m.id, { id: m.id, fe: m, deps: [] });
+  for (const d of topo.deployments) {
+    const id = d.served_model_name || d.model;
+    if (!byModel.has(id)) byModel.set(id, { id, fe: null, deps: [] });
+    byModel.get(id).deps.push(d);
+  }
+  return [...byModel.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function modelStatus(row) {
+  if (row.fe && row.fe.ready) return { kind: 'ok', text: 'Serving' };
+  if (row.deps.some((d) => d.status === 'starting')) return { kind: 'warn', text: 'Starting' };
+  if (row.deps.length) return { kind: 'bad', text: 'Not routable' };
+  return { kind: 'muted', text: 'Discovered' };
+}
+
+function renderOverviewModels(topo) {
+  const rows = modelRows(topo);
+  $('#ov-models').innerHTML = rows.length ? `<div class="table-wrap"><table class="t">
+    <thead><tr><th>Model</th><th>Status</th><th>Placement</th><th class="num">Instances</th><th class="num">In flight</th><th class="num">Queued</th></tr></thead>
+    <tbody>${rows.map((r) => {
+      const st = modelStatus(r);
+      const placement = r.deps.flatMap((d) => gpuLabelOf(d).map((p) => `${esc(topo.hostName(p.host))} · GPU ${esc(p.label)}`));
+      return `<tr>
+        <td><a class="cell-title mono" href="/models#${encodeURIComponent(r.id)}">${esc(r.id)}</a></td>
+        <td>${statusDot(st.kind, st.text)}</td>
+        <td class="text-2">${placement.join('<br>') || '<span class="muted">—</span>'}</td>
+        <td class="num">${r.fe ? fmt.int(r.fe.instances) : '0'}</td>
+        <td class="num">${r.fe ? fmt.int(r.fe.active_requests) : '—'}</td>
+        <td class="num">${r.fe ? fmt.int(r.fe.queued_requests) : '—'}</td></tr>`;
+    }).join('')}</tbody></table></div>` : `<div class="empty">No models deployed. <a href="/deploy">Deploy one</a>.</div>`;
+}
+
+function renderOverviewHosts(topo) {
+  const hosts = topo.hosts.filter((h) => h.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  $('#ov-hosts').innerHTML = hosts.length ? `<div class="table-wrap"><table class="t">
+    <thead><tr><th>Host</th><th>GPUs</th><th class="num">Allocated</th><th style="width:28%">GPU memory</th></tr></thead>
+    <tbody>${hosts.map((h) => {
+      const gpus = h.gpus || [];
+      const alloc = gpus.filter((g) => topo.gpuOwner.has(`${h.id}-${g.id}`)).length;
+      const used = gpus.reduce((a, g) => a + (+g.memory_used || 0), 0), total = gpus.reduce((a, g) => a + (+g.memory_total || 0), 0);
+      return `<tr><td><a class="cell-title" href="/hosts/${encodeURIComponent(h.id)}">${esc(h.name)}</a>${offlineBadge(h)}<div class="cell-sub mono">${esc(h.host)}</div></td>
+        <td class="text-2">${gpuSummary(gpus)}</td><td class="num">${alloc} / ${gpus.length}</td>
+        <td>${total ? meter(used / total, `${fmt.gib(used)} / ${fmt.gib(total)}`) : '<span class="muted">no GPUs reported</span>'}</td></tr>`;
+    }).join('')}</tbody></table></div>` : `<div class="empty">No hosts registered.</div>`;
+}
+
+function gpuSummary(gpus) {
+  const counts = {};
+  for (const g of gpus) { const n = String(g.name || 'GPU').replace(/^NVIDIA\s+/, ''); counts[n] = (counts[n] || 0) + 1; }
+  return Object.entries(counts).map(([n, c]) => `${c}× ${esc(n)}`).join(', ') || '—';
+}
+
+// ── Models ──────────────────────────────────────────────────────────────────
+pages.models = async () => {
+  view().innerHTML = `
+    <div class="page-head">
+      <div><h1>Models</h1><p>Every served model, its engine instances and their live load. Instances register with the frontend through etcd.</p></div>
+      <div class="page-actions"><a class="btn btn-primary" href="/deploy">Deploy model</a></div>
+    </div>
+    <div id="models-body"><div class="skeleton">Loading…</div></div>`;
+  const refresh = async () => renderModels(await loadTopology());
+  window.addEventListener('omni:refresh', refresh);
+  await refresh();
+  poll(refresh, 10000);
+  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+};
+
+function renderModels(topo) {
+  const rows = modelRows(topo);
+  const instByDep = new Map();
+  for (const i of topo.instances) (instByDep.get(i.deployment_id) || instByDep.set(i.deployment_id, []).get(i.deployment_id)).push(i);
+  if (!rows.length) { $('#models-body').innerHTML = `<div class="panel empty">No models deployed. <a href="/deploy">Deploy one</a>.</div>`; return; }
+  $('#models-body').innerHTML = rows.map((r) => {
+    const st = modelStatus(r);
+    const deps = r.deps;
+    const body = deps.length ? `<div class="table-wrap"><table class="t fixed">
+      <colgroup><col style="width:17%"><col class="hide-sm" style="width:23%"><col style="width:11%"><col class="hide-sm" style="width:8%"><col class="hide-sm" style="width:8%"><col class="hide-sm" style="width:13%"><col style="width:9%"><col class="hide-sm" style="width:6%"><col style="width:120px"></colgroup>
+      <thead><tr><th>Instance</th><th class="hide-sm">Deployment</th><th>Status</th><th class="num hide-sm">Running</th><th class="num hide-sm">Waiting</th><th class="hide-sm">KV cache</th><th class="num">Requests</th><th class="num hide-sm">Errors</th><th class="actions"></th></tr></thead>
+      <tbody>${deps.flatMap((d) => {
+        const insts = instByDep.get(d.id) || [];
+        const dst = deploymentStatus(d);
+        const image = (d.config && d.config.image) || d.image || '';
+        const depCell = `<div class="cell-title">${esc(d.name)}</div><div class="cell-sub"><span class="mono">${esc(d.id)}</span> · ${esc(topologyText(d))}${image ? ` · <span class="mono">${esc(fmt.imageTag(image))}</span>` : ''}</div>`;
+        if (!insts.length) {
+          return [`<tr><td class="muted">—</td><td class="hide-sm">${depCell}</td><td>${statusDot(dst.kind, dst.text)}</td><td colspan="5" class="muted hide-sm">No instance reported yet</td><td class="num muted">—</td>
+            <td class="actions">${depActions(d, null)}</td></tr>`];
+        }
+        return insts.map((i) => `<tr>
+          <td><div class="cell-title">${esc(topo.hostName(i.worker_id) || i.host)}</div><div class="cell-sub">GPU ${esc(i.gpu || '?')} · <span class="mono">${esc(i.host)}</span></div></td>
+          <td class="hide-sm">${depCell}</td>
+          <td>${i.healthy ? statusDot('ok', 'Healthy') : statusDot(d.status === 'starting' ? 'warn' : 'bad', d.status === 'starting' ? 'Loading' : 'Unhealthy')}${instMetricsNote(i)}</td>
+          <td class="num hide-sm">${instNum(i, i.running)}</td><td class="num hide-sm">${instNum(i, i.waiting)}</td>
+          <td class="hide-sm">${instKv(i)}</td>
+          <td class="num">${instNum(i, i.requests_total)}</td>
+          <td class="num hide-sm ${i.errors_total ? 'strong' : 'muted'}">${instNum(i, i.errors_total)}</td>
+          <td class="actions">${depActions(d, i)}</td></tr>`);
+      }).join('')}</tbody></table></div>` : `<div class="empty">Discovered on the frontend but not deployed by this control plane.</div>`;
+    const fe = r.fe;
+    return `<section class="panel section" id="${esc(r.id)}">
+      <div class="panel-head">
+        <div><h3 class="mono">${esc(r.id)}</h3>
+          <div class="sub">${fe ? `${fmt.int(fe.instances)} instance${fe.instances === 1 ? '' : 's'} registered · ${fmt.int(fe.active_requests)} in flight · ${fmt.int(fe.queued_requests)} queued` : 'not registered on the frontend'}</div></div>
+        <div class="toolbar">${statusDot(st.kind, st.text)}
+          <button class="btn btn-sm" data-copy="${esc(r.id)}">Copy ID</button>
+          ${deps[0] ? `<a class="btn btn-sm" href="/deploy?from=${encodeURIComponent(deps[0].id)}">Add capacity</a>` : ''}</div>
+      </div>${body}</section>`;
+  }).join('');
+}
+
+function depActions(d, inst) {
+  const logs = `<a class="btn btn-sm btn-ghost" href="/logs/${encodeURIComponent(d.id)}">Logs</a>`;
+  const replicaGpu = inst && (d.deployment_type || '') === 'replicas' && (d.gpus || []).length > 1 && inst.worker_id && inst.gpu
+    ? `${inst.worker_id}-${inst.gpu}` : null;
+  const stop = replicaGpu
+    ? `<button class="btn btn-sm btn-danger" data-act="stop-gpu" data-dep="${esc(d.id)}" data-gpu="${esc(replicaGpu)}">Stop</button>`
+    : `<button class="btn btn-sm btn-danger" data-act="stop-dep" data-dep="${esc(d.id)}">Stop</button>`;
+  return logs + stop;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act="stop-dep"],[data-act="stop-gpu"]');
+  if (!b) return;
+  const depId = b.dataset.dep, gpu = b.dataset.gpu;
+  const ok = await dialog(gpu
+    ? { title: 'Stop this replica?', body: `Stops only <span class="mono">${esc(gpu)}</span> of deployment <span class="mono">${esc(depId)}</span>. The other replicas keep serving.`, confirmText: 'Stop replica', danger: true }
+    : { title: 'Stop the whole deployment?', body: `Every instance of deployment <span class="mono">${esc(depId)}</span> stops and its GPUs are released. Requests in flight on it fail.`, confirmText: 'Stop deployment', danger: true });
+  if (!ok) return;
+  b.disabled = true;
+  try {
+    await api.post(gpu ? `/api/stop/${encodeURIComponent(depId)}/gpu/${encodeURIComponent(gpu)}` : `/api/stop/${encodeURIComponent(depId)}`);
+    toast(gpu ? `Stopped replica ${gpu}` : `Stopped deployment ${depId}`, 'ok');
+    window.dispatchEvent(new Event('omni:refresh'));
+  } catch (err) { toast(`Stop failed: ${err.message}`, 'bad'); b.disabled = false; }
+});
+
+// ── Deploy ──────────────────────────────────────────────────────────────────
+const deployState = { topo: null, selected: new Set(), mode: 'replicas', images: {}, models: {}, presets: [] };
+
+pages.deploy = async () => {
+  view().innerHTML = `
+    <div class="page-head">
+      <div><h1>Deploy model</h1><p>Launches <span class="mono">dynamo.vllm</span> engines that register with the frontend; the model is served as soon as an instance is ready.</p></div>
+    </div>
+    <div class="grid-main-side">
+      <form class="panel" id="dep-form" autocomplete="off">
+        <div class="form-section"><h3>Model</h3>
+          <div class="form-grid">
+            <div class="field span-2"><label for="f-model">Hugging Face model</label>
+              <input class="input mono" id="f-model" list="dl-models" placeholder="openai/gpt-oss-120b" required>
+              <datalist id="dl-models"></datalist>
+              <span class="help">Weights are read from each host's Hugging Face cache; download them first on the Hosts page.</span></div>
+            <div class="field span-2"><label for="f-served">Served model name</label>
+              <input class="input mono" id="f-served" placeholder="defaults to the model id">
+              <span class="help">The name clients send as <span class="mono">model</span>. Instances with the same name are load-balanced together.</span></div>
+            <div class="field span-2"><label for="f-name">Deployment label</label><input class="input" id="f-name" placeholder="defaults to the served name"></div>
+          </div>
         </div>
-        ${rows}
+        <div class="form-section"><h3>Placement</h3>
+          <div class="toolbar" style="margin-bottom:12px">
+            <div class="segmented" id="f-mode">
+              <button type="button" data-mode="replicas">One engine per GPU</button>
+              <button type="button" data-mode="tp">One engine across GPUs</button>
+            </div>
+            <span class="text-3" id="mode-help"></span>
+          </div>
+          <div class="form-grid" id="tp-opts" hidden>
+            <div class="field"><label for="f-dp">Data parallel size</label><input class="input" id="f-dp" type="number" min="1" value="1">
+              <span class="help">TP per rank = GPUs ÷ DP. Large MoE models usually want DP + expert parallel.</span></div>
+            <div class="field" style="justify-content:center"><label class="check"><input type="checkbox" id="f-ep"> Expert parallel (MoE)</label></div>
+          </div>
+          <div id="gpu-picker" class="mt-12"><div class="skeleton">Loading hosts…</div></div>
+        </div>
+        <div class="form-section"><h3>Engine</h3>
+          <div class="form-grid">
+            <div class="field span-2"><label for="f-image">Engine image</label><input class="input mono" id="f-image" list="dl-images" value="${DEFAULT_IMAGE}"><datalist id="dl-images"></datalist>
+              <span class="help" id="image-help"></span></div>
+            <div class="field"><label for="f-maxlen">Max context length</label><input class="input" id="f-maxlen" type="number" min="1" placeholder="model default"></div>
+            <div class="field"><label for="f-util">GPU memory utilization</label><input class="input" id="f-util" type="number" step="0.01" min="0.1" max="0.99" value="0.9"></div>
+            <div class="field"><label for="f-rp">Reasoning parser</label><input class="input mono" id="f-rp" placeholder="auto from model name"></div>
+            <div class="field"><label for="f-tcp">Tool-call parser</label><input class="input mono" id="f-tcp" placeholder="auto from model name"></div>
+            <div class="field span-2"><label class="check"><input type="checkbox" id="f-embed"> Embedding model <span class="text-3">(pooling runner; no chat)</span></label></div>
+          </div>
+        </div>
+        <div class="form-section"><h3>Advanced</h3>
+          <div class="form-grid">
+            <div class="field span-2"><label for="f-args">Extra engine arguments</label><input class="input mono" id="f-args" placeholder="--kv-cache-dtype fp8 --enable-prefix-caching"></div>
+            <div class="field span-2"><label for="f-env">Environment variables</label><textarea class="input" id="f-env" rows="3" placeholder="VLLM_USE_DEEP_GEMM=0"></textarea>
+              <span class="help">One <span class="mono">KEY=VALUE</span> per line, added to the engine container.</span></div>
+            <div class="field"><label>KV block size</label><input class="input" value="${KV_BLOCK_SIZE}" disabled><span class="help">Fixed — must match the frontend router.</span></div>
+          </div>
+        </div>
+      </form>
+      <aside>
+        <div class="panel">
+          <div class="panel-head"><h3>Summary</h3></div>
+          <div class="panel-pad" id="dep-summary"></div>
+          <div class="panel-pad" style="border-top:1px solid var(--border);display:flex;gap:8px">
+            <button class="btn btn-primary" id="btn-deploy" style="flex:1">Deploy</button>
+            <button class="btn" id="btn-save">Save preset</button>
+          </div>
+          <div id="dep-error" class="panel-pad" hidden></div>
+        </div>
+        <div class="panel section" id="presets">
+          <div class="panel-head"><h3>Presets</h3><button class="btn btn-sm btn-ghost" id="btn-export">Export</button></div>
+          <div id="preset-list"><div class="skeleton">Loading…</div></div>
+        </div>
+      </aside>
     </div>`;
-}
 
-window.gwSelectModel = function (id) {
-    gwSelectedModelId = id;
-    document.querySelectorAll('.gw-deploy-row').forEach(el => {
-        el.classList.toggle('selected', decodeURIComponent(el.dataset.name || '') === id);
-    });
-    document.getElementById('gw-example-card').style.display = 'block';
-    document.getElementById('gw-test-card').style.display = 'block';
-    gwRefreshExample();
-}
-// Backwards-compatible alias (older markup/bookmarks call this name).
-window.gwSelectDeployment = window.gwSelectModel;
+  $$('#f-mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('#dep-form').addEventListener('input', renderDeploySummary);
+  $('#dep-form').addEventListener('submit', (e) => e.preventDefault());
+  $('#btn-deploy').addEventListener('click', submitDeploy);
+  $('#btn-save').addEventListener('click', savePreset);
+  $('#btn-export').addEventListener('click', exportPresets);
 
-window.gwSelectExampleTab = function (lang) {
-    gwExampleLang = lang;
-    document.querySelectorAll('.gw-tab-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.lang === lang);
-    });
-    gwRefreshExample();
-}
+  const topo = await loadTopology();
+  deployState.topo = topo;
+  setMode('replicas');
+  renderGpuPicker();
+  loadPresets();
+  loadHostInventories();
 
-// Default prompts that match the endpoint kind. Each user edit is preserved
-// per-kind so switching back and forth doesn't blow away typed input.
-const GW_DEFAULT_PROMPT = {
-    chat: 'Hello, can you introduce yourself?',
-    embedding: 'The quick brown fox jumps over the lazy dog.',
+  const params = new URLSearchParams(location.search);
+  if (params.get('from')) {
+    const d = topo.deployments.find((x) => x.id === params.get('from'));
+    if (d) fillForm({ ...d, ...(d.config || {}), gpus: [] });
+  } else if (params.get('model')) {
+    $('#f-model').value = params.get('model');
+  } else if (params.get('preset')) {
+    const p = (await api.get('/api/configs').catch(() => [])).find((x) => x.name === params.get('preset'));
+    if (p) fillForm(p);
+  }
+  renderDeploySummary();
 };
-const gwPromptCache = { chat: null, embedding: null };
-let gwLastKind = null;
 
-function gwRefreshExample() {
-    const model = gwSelectedModelId;
-    if (!model) return;
-    const kind = gwEndpointKind(model);
-    const base = frontendBaseUrl();
-    const code = document.getElementById('gw-example-code');
-    if (!code) return;
-
-    // Swap the prompt textarea to a kind-appropriate default the first time we
-    // visit each kind. If the user has typed something, that edit is captured
-    // before the swap and restored when they come back.
-    const inputEl = document.getElementById('gw-test-input');
-    if (inputEl) {
-        if (gwLastKind && gwLastKind !== kind) {
-            gwPromptCache[gwLastKind] = inputEl.value;
-        }
-        if (gwLastKind !== kind) {
-            inputEl.value = gwPromptCache[kind] ?? GW_DEFAULT_PROMPT[kind];
-            gwLastKind = kind;
-        }
-    }
-    const examplePrompt = GW_DEFAULT_PROMPT[kind];
-    if (gwExampleLang === 'curl') {
-        if (kind === 'embedding') {
-            code.textContent = `curl -X POST ${base}/v1/embeddings \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "${model}",
-    "input": "${examplePrompt}"
-  }'`;
-        } else {
-            code.textContent = `curl -X POST ${base}/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "${model}",
-    "messages": [
-      {"role": "user", "content": "${examplePrompt}"}
-    ]
-  }'`;
-        }
-    } else {
-        if (kind === 'embedding') {
-            code.textContent = `from openai import OpenAI
-
-client = OpenAI(
-    base_url="${base}/v1",
-    api_key="EMPTY",
-)
-
-resp = client.embeddings.create(
-    model="${model}",
-    input="${examplePrompt}",
-)
-print(resp.data[0].embedding[:8], "...")`;
-        } else {
-            code.textContent = `from openai import OpenAI
-
-client = OpenAI(
-    base_url="${base}/v1",
-    api_key="EMPTY",
-)
-
-resp = client.chat.completions.create(
-    model="${model}",
-    messages=[
-        {"role": "user", "content": "${examplePrompt}"},
-    ],
-)
-print(resp.choices[0].message.content)`;
-        }
-    }
-    const modelEl = document.getElementById('gw-test-model');
-    if (modelEl) modelEl.textContent = model;
+function setMode(mode) {
+  deployState.mode = mode;
+  $$('#f-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  $('#tp-opts').hidden = mode !== 'tp';
+  $('#mode-help').textContent = mode === 'replicas'
+    ? 'Independent TP1 engines, one per selected GPU — any hosts.'
+    : 'A single engine spanning the selected GPUs of one host (1, 2, 4 or 8).';
+  renderDeploySummary();
 }
 
-window.gwCopyExample = function () {
-    const text = document.getElementById('gw-example-code').textContent;
-    navigator.clipboard?.writeText(text).then(() => {
-        const btn = document.querySelector('.gw-copy-btn');
-        if (!btn) return;
-        const orig = btn.innerHTML;
-        btn.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
-        setTimeout(() => { btn.innerHTML = orig; }, 1100);
-    });
+function renderGpuPicker() {
+  const topo = deployState.topo;
+  const hosts = topo.hosts.filter((h) => h.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  $('#gpu-picker').innerHTML = hosts.map((h) => `
+    <div class="host-block">
+      <div class="host-block-head"><span class="name">${esc(h.name)}</span><span class="addr mono">${esc(h.host)}</span>${offlineBadge(h)}
+        ${(h.gpus || []).length ? '' : '<span class="badge badge-warn">no GPUs reported</span>'}</div>
+      <div class="gpu-grid">${(h.gpus || []).map((g) => {
+        const gid = `${h.id}-${g.id}`;
+        const owner = topo.gpuOwner.get(gid);
+        const frac = g.memory_total ? g.memory_used / g.memory_total : 0;
+        const blocked = owner || !isOnline(h);
+        return `<div class="gpu-tile ${blocked ? 'busy' : ''} ${deployState.selected.has(gid) ? 'sel' : ''}" data-gpu="${esc(gid)}" title="${owner ? esc(`In use by ${owner.name} (${owner.id})`) : !isOnline(h) ? 'Host is offline' : ''}">
+          <div class="row1"><span>GPU ${g.id}</span><span class="text-3" style="font-weight:500">${fmt.gib(g.memory_total)}</span></div>
+          <div class="row2">${owner ? esc(owner.name) : frac > 0.5 ? '<span style="color:var(--warn)">in use outside the platform</span>' : esc(String(g.name || '').replace(/^NVIDIA\s+/, ''))}</div>
+          ${meter(frac, fmt.pct(frac * 100))}</div>`;
+      }).join('')}</div>
+    </div>`).join('') || '<div class="empty">No active hosts.</div>';
+  $$('#gpu-picker .gpu-tile:not(.busy)').forEach((el) => el.addEventListener('click', () => {
+    const gid = el.dataset.gpu;
+    deployState.selected.has(gid) ? deployState.selected.delete(gid) : deployState.selected.add(gid);
+    el.classList.toggle('sel');
+    renderDeploySummary();
+  }));
 }
 
-// In-browser load test, pointed at the Dynamo frontend.
-window.gwRunTest = async function () {
-    const modelId = gwSelectedModelId;
-    if (!modelId) return;
-    const kind = gwEndpointKind(modelId);
-    const input = document.getElementById('gw-test-input').value;
-    // Hard caps. A browser opens only a handful of connections per origin, so a
-    // large "concurrency" here does not load the server — it queues inside the
-    // tab and starves the dashboard's own polling, which looks like the whole UI
-    // freezing. Real load tests belong on the CLI against the gateway.
-    const MAX_TOTAL = 500, MAX_CONCURRENCY = 32;
-    const total = Math.min(MAX_TOTAL, Math.max(1, parseInt(document.getElementById('gw-test-total').value, 10) || 1));
-    const concurrency = Math.min(MAX_CONCURRENCY, total,
-        Math.max(1, parseInt(document.getElementById('gw-test-concurrency').value, 10) || 1));
-    document.getElementById('gw-test-total').value = String(total);
-    document.getElementById('gw-test-concurrency').value = String(concurrency);
-    const apiKey = (document.getElementById('gw-api-key')?.value || '').trim();
+async function loadHostInventories() {
+  const hosts = deployState.topo.hosts.filter((h) => h.status === 'active');
+  await Promise.all(hosts.map(async (h) => {
+    deployState.images[h.id] = await api.get(`/api/endpoints/${encodeURIComponent(h.id)}/images`).catch(() => null);
+    deployState.models[h.id] = await api.get(`/api/endpoints/${encodeURIComponent(h.id)}/models`).catch(() => null);
+  }));
+  const models = new Set(), images = new Set([DEFAULT_IMAGE]);
+  for (const list of Object.values(deployState.models)) for (const m of list || []) models.add(m.repo_id);
+  for (const list of Object.values(deployState.images)) for (const i of list || []) if (i.engine === 'dynamo') images.add(i.name);
+  $('#dl-models').innerHTML = [...models].sort().map((m) => `<option value="${esc(m)}">`).join('');
+  $('#dl-images').innerHTML = [...images].sort().reverse().map((m) => `<option value="${esc(m)}">`).join('');
+  renderDeploySummary();
+}
 
-    const btn = document.getElementById('gw-test-btn');
-    const abortBtn = document.getElementById('gw-test-abort');
-    const progressBar = document.getElementById('gw-progress-bar');
-    const progressText = document.getElementById('gw-progress-text');
-    const progressRps = document.getElementById('gw-progress-rps');
-    const sentEl = document.getElementById('gw-stat-sent');
-    const successEl = document.getElementById('gw-stat-success');
-    const failEl = document.getElementById('gw-stat-fail');
-    const latEl = document.getElementById('gw-stat-latency');
-    const responseEl = document.getElementById('gw-test-response');
+function parseEnv(text) {
+  const env = {};
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const i = line.indexOf('=');
+    if (i <= 0) throw new Error(`Environment line is not KEY=VALUE: ${line}`);
+    env[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return env;
+}
 
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Running…';
-    abortBtn.disabled = false;
+function readForm() {
+  const gpus = [...deployState.selected].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const model = $('#f-model').value.trim();
+  const served = $('#f-served').value.trim() || model;
+  const dp = deployState.mode === 'tp' ? Math.max(1, parseInt($('#f-dp').value, 10) || 1) : 1;
+  const body = {
+    name: $('#f-name').value.trim() || served,
+    deployment_type: deployState.mode,
+    engine: 'dynamo',
+    model,
+    served_model_name: served,
+    gpus,
+    tp: deployState.mode === 'tp' ? gpus.length : 1,
+    dp,
+    expert_parallel: deployState.mode === 'tp' && $('#f-ep').checked,
+    max_len: parseInt($('#f-maxlen').value, 10) || null,
+    gpu_util: parseFloat($('#f-util').value) || null,
+    image: $('#f-image').value.trim() || DEFAULT_IMAGE,
+    reasoning_parser: $('#f-rp').value.trim() || null,
+    tool_call_parser: $('#f-tcp').value.trim() || null,
+    is_embedding: $('#f-embed').checked,
+    extra_args: $('#f-args').value.trim() || null,
+    env: null,
+  };
+  const env = parseEnv($('#f-env').value);
+  if (Object.keys(env).length) body.env = env;
+  return body;
+}
 
-    progressBar.style.width = '0%';
-    sentEl.textContent = '0';
-    successEl.textContent = '0';
-    failEl.textContent = '0';
-    latEl.textContent = '—';
-    responseEl.textContent = '';
+function validate(body) {
+  const errs = [];
+  if (!body.model) errs.push('Choose a model.');
+  if (!body.gpus.length) errs.push('Select at least one GPU.');
+  if (body.deployment_type === 'tp') {
+    const hosts = new Set(body.gpus.map((g) => g.slice(0, g.lastIndexOf('-'))));
+    if (hosts.size > 1) errs.push('One engine across GPUs must stay on a single host.');
+    if (body.gpus.length && ![1, 2, 4, 8].includes(body.gpus.length)) errs.push('One engine needs 1, 2, 4 or 8 GPUs.');
+    if (body.gpus.length % body.dp) errs.push(`${body.gpus.length} GPUs cannot be split into ${body.dp} data-parallel ranks.`);
+  }
+  if (body.gpu_util && (body.gpu_util <= 0 || body.gpu_util >= 1)) errs.push('GPU memory utilization must be between 0 and 1.');
+  return errs;
+}
 
-    const abortController = new AbortController();
-    gwTestAbort = abortController;
+function renderDeploySummary() {
+  const box = $('#dep-summary');
+  if (!box) return;
+  let body, errs = [];
+  try { body = readForm(); errs = validate(body); } catch (e) { errs = [e.message]; body = null; }
+  if (!body) { box.innerHTML = `<div class="notice bad">${esc(errs[0])}</div>`; return; }
+  const engines = body.deployment_type === 'replicas' ? body.gpus.length : (body.gpus.length ? 1 : 0);
+  const tp = body.deployment_type === 'replicas' ? 1 : Math.max(1, body.gpus.length / body.dp);
+  const missingImage = [...new Set(body.gpus.map((g) => g.slice(0, g.lastIndexOf('-'))))].filter((h) => {
+    const imgs = deployState.images[h];
+    return Array.isArray(imgs) && !imgs.some((i) => i.name === body.image);
+  });
+  const missingModel = [...new Set(body.gpus.map((g) => g.slice(0, g.lastIndexOf('-'))))].filter((h) => {
+    const ms = deployState.models[h];
+    return body.model && Array.isArray(ms) && !ms.some((m) => m.repo_id === body.model);
+  });
+  $('#image-help').innerHTML = missingImage.length
+    ? `<span style="color:var(--warn)">Not pulled on ${missingImage.map((h) => esc(deployState.topo.hostName(h))).join(', ')} — pull it on the Hosts page first.</span>`
+    : 'Dynamo vLLM runtime. The frontend runs 1.6.2 and serves older workers too.';
+  box.innerHTML = `
+    <div class="summary-line"><span>Served as</span><span class="mono wrap-any">${esc(body.served_model_name || '—')}</span></div>
+    <div class="summary-line"><span>Engines</span><span>${engines}</span></div>
+    <div class="summary-line"><span>Per engine</span><span>${engines ? `TP${tp}${body.dp > 1 ? ` × DP${body.dp}` : ''}${body.expert_parallel ? ' + EP' : ''}` : '—'}</span></div>
+    <div class="summary-line"><span>GPUs</span><span class="wrap-any" style="text-align:right">${body.gpus.length ? body.gpus.map(esc).join(', ') : '—'}</span></div>
+    <div class="summary-line"><span>Image</span><span class="mono">${esc(fmt.imageTag(body.image))}</span></div>
+    ${errs.length ? `<div class="notice warn mt-12">${errs.map(esc).join('<br>')}</div>` : ''}
+    ${!errs.length && missingModel.length ? `<div class="notice warn mt-12">Weights not cached on ${missingModel.map((h) => esc(deployState.topo.hostName(h))).join(', ')}; the engine will try to download them at start.</div>` : ''}`;
+  $('#btn-deploy').disabled = errs.length > 0;
+}
 
-    // Same-origin proxy: the Dynamo frontend sends no CORS headers, so a direct
-    // browser fetch to :11434 fails with "Failed to fetch". Central forwards it.
-    const url = `/api/gateway${kind === 'embedding' ? '/v1/embeddings' : '/v1/chat/completions'}`;
-    const buildPayload = () => kind === 'embedding'
-        ? { model: modelId, input }
-        : { model: modelId, messages: [{ role: 'user', content: input }] };
+function fillForm(c) {
+  $('#f-model').value = c.model || '';
+  $('#f-served').value = c.served_model_name && c.served_model_name !== c.model ? c.served_model_name : '';
+  $('#f-name').value = c.name && c.name !== (c.served_model_name || c.model) ? c.name : '';
+  setMode((c.deployment_type || 'replicas') === 'tp' ? 'tp' : 'replicas');
+  $('#f-dp').value = c.dp || 1;
+  $('#f-ep').checked = !!c.expert_parallel;
+  $('#f-maxlen').value = c.max_len || '';
+  $('#f-util').value = c.gpu_util || 0.9;
+  const img = c.image || c.vllm_image;
+  $('#f-image').value = img && img.includes('ai-dynamo') ? img : DEFAULT_IMAGE;
+  $('#f-rp').value = c.reasoning_parser || '';
+  $('#f-tcp').value = c.tool_call_parser || '';
+  $('#f-embed').checked = !!c.is_embedding;
+  $('#f-args').value = c.extra_args || '';
+  $('#f-env').value = Object.entries(c.env || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+  deployState.selected = new Set((c.gpus || []).filter((g) => !deployState.topo.gpuOwner.has(g)));
+  renderGpuPicker();
+  renderDeploySummary();
+}
 
-    let completed = 0, success = 0, fail = 0;
-    const latencies = [];
-    const start = Date.now();
-    let lastSampleResponse = null;
-    let inFlight = 0, dispatched = 0;
-
-    function updateUi() {
-        const pct = total === 0 ? 0 : (completed / total) * 100;
-        progressBar.style.width = pct.toFixed(1) + '%';
-        progressText.textContent = `${completed} / ${total}  ·  ${inFlight} in flight`;
-        const elapsedSec = (Date.now() - start) / 1000;
-        const rps = elapsedSec > 0 ? completed / elapsedSec : 0;
-        progressRps.textContent = `${rps.toFixed(1)} req/s`;
-        sentEl.textContent = String(dispatched);
-        successEl.textContent = String(success);
-        failEl.textContent = String(fail);
-        if (latencies.length > 0) {
-            const avg = latencies.reduce((s, v) => s + v, 0) / latencies.length;
-            latEl.textContent = avg.toFixed(2) + ' s';
-        }
-    }
-
-    async function dispatchOne(idx) {
-        inFlight++;
-        dispatched++;
-        updateUi();
-        const t0 = performance.now();
-        try {
-            const res = await fetch(url, {
-                method: 'POST',
-                signal: abortController.signal,
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {}),
-                },
-                body: JSON.stringify(buildPayload()),
-            });
-            const text = await res.text();
-            const dt = (performance.now() - t0) / 1000;
-            latencies.push(dt);
-            if (res.ok) {
-                success++;
-                if (!lastSampleResponse) {
-                    try {
-                        const parsed = JSON.parse(text);
-                        if (kind === 'embedding') {
-                            const vec = parsed.data?.[0]?.embedding || [];
-                            lastSampleResponse = `[embedding length=${vec.length}] ${JSON.stringify(vec.slice(0, 8))}…`;
-                        } else {
-                            lastSampleResponse = parsed.choices?.[0]?.message?.content || text;
-                        }
-                    } catch { lastSampleResponse = text; }
-                    responseEl.textContent = `--- Sample successful response (#${idx + 1}) ---\n${lastSampleResponse}`;
-                }
-            } else {
-                fail++;
-                if (fail <= 3) {
-                    responseEl.textContent += `\n\n--- Request #${idx + 1} failed (HTTP ${res.status}) ---\n${text.slice(0, 500)}`;
-                }
-            }
-        } catch (err) {
-            if (err.name === 'AbortError') { return; }
-            fail++;
-            if (fail <= 3) {
-                responseEl.textContent += `\n\n--- Request #${idx + 1} network error ---\n${err.message}`;
-            }
-        } finally {
-            inFlight--;
-            if (!abortController.signal.aborted) completed++;
-            updateUi();
-        }
-    }
-
-    // Bounded concurrency: keep up to `concurrency` requests in flight, fed off a
-    // shared index counter, until `total` have been dispatched.
-    let nextIdx = 0;
-    async function worker() {
-        while (true) {
-            if (abortController.signal.aborted) return;
-            const my = nextIdx++;
-            if (my >= total) return;
-            await dispatchOne(my);
-        }
-    }
-    const workers = Array.from({ length: concurrency }, () => worker());
-    await Promise.all(workers);
-
-    progressText.textContent = abortController.signal.aborted
-        ? `Aborted at ${completed} / ${total}`
-        : `Completed ${completed} / ${total} in ${((Date.now() - start)/1000).toFixed(2)}s`;
+async function submitDeploy() {
+  const btn = $('#btn-deploy');
+  let body;
+  try { body = readForm(); } catch (e) { toast(e.message, 'bad'); return; }
+  const errs = validate(body);
+  if (errs.length) { toast(errs[0], 'bad'); return; }
+  btn.disabled = true;
+  btn.textContent = 'Deploying…';
+  $('#dep-error').hidden = true;
+  try {
+    const dep = await api.post('/api/deploy', body);
+    toast(`Deployment ${dep.id} started — loading weights can take several minutes.`, 'ok');
+    location.href = `/models#${encodeURIComponent(dep.served_model_name || body.served_model_name)}`;
+  } catch (e) {
+    $('#dep-error').hidden = false;
+    $('#dep-error').innerHTML = `<div class="notice bad"><strong>Deploy failed.</strong><div class="mono wrap-any mt-8" style="white-space:pre-wrap">${esc(e.message)}</div></div>`;
     btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-paper-plane me-2"></i>Send requests';
-    abortBtn.disabled = true;
-    gwTestAbort = null;
+    btn.textContent = 'Deploy';
+  }
 }
 
-window.gwAbortTest = function () {
-    if (gwTestAbort) gwTestAbort.abort();
+async function loadPresets() {
+  deployState.presets = await api.get('/api/configs').catch(() => []);
+  const list = deployState.presets;
+  $('#preset-list').innerHTML = list.length ? `<table class="t"><tbody>${list.map((p, i) => `
+    <tr><td><div class="cell-title wrap-any">${esc(p.name)}</div><div class="cell-sub mono wrap-any">${esc(p.model)}</div></td>
+      <td class="actions"><button class="btn btn-sm" data-preset-load="${i}">Load</button>
+      <button class="btn btn-sm btn-ghost btn-danger" data-preset-del="${i}" title="Delete preset">✕</button></td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">No presets yet. Fill the form and save one.</div>';
+  $$('[data-preset-load]').forEach((b) => b.addEventListener('click', () => { fillForm(list[+b.dataset.presetLoad]); toast(`Loaded preset ${list[+b.dataset.presetLoad].name}`); }));
+  $$('[data-preset-del]').forEach((b) => b.addEventListener('click', async () => {
+    const p = list[+b.dataset.presetDel];
+    if (!await dialog({ title: 'Delete preset?', body: esc(p.name), confirmText: 'Delete', danger: true })) return;
+    try { await api.del(`/api/configs/${encodeURIComponent(p.name)}`); toast('Preset deleted', 'ok'); loadPresets(); }
+    catch (e) { toast(`Delete failed: ${e.message}`, 'bad'); }
+  }));
 }
 
-function renderConfigs() {
-    const list = document.getElementById('saved-configs-container');
-    if (!list) return;
-    list.innerHTML = '';
+async function savePreset() {
+  let body;
+  try { body = readForm(); } catch (e) { toast(e.message, 'bad'); return; }
+  if (!body.model) { toast('Choose a model first.', 'bad'); return; }
+  const name = await dialog({ title: 'Save preset', input: { label: 'Preset name', value: body.name }, confirmText: 'Save' });
+  if (!name) return;
+  try { await api.post('/api/configs', { name, config: { ...body, name } }); toast('Preset saved', 'ok'); loadPresets(); }
+  catch (e) { toast(`Save failed: ${e.message}`, 'bad'); }
+}
 
-    if (savedConfigs.length === 0) {
-        list.innerHTML = '<div class="col-12 text-muted">No saved configurations.</div>';
-        return;
+function exportPresets() {
+  const blob = new Blob([JSON.stringify(deployState.presets, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'omni-serve-presets.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Metrics ─────────────────────────────────────────────────────────────────
+const metricsState = { window: 300, model: '' };
+pages.metrics = async () => {
+  try { const saved = JSON.parse(localStorage.getItem('omni.metrics') || '{}'); Object.assign(metricsState, saved); } catch { /* private mode */ }
+  view().innerHTML = `
+    <div class="page-head">
+      <div><h1>Metrics</h1><p>Frontend request metrics and per-instance engine load, scraped every few seconds by the control plane.</p></div>
+      <div class="page-actions">
+        <select class="input" id="m-model" style="width:auto;min-width:200px"><option value="">All models</option></select>
+        <div class="segmented" id="m-window"></div>
+      </div>
+    </div>
+    <div class="kpis" id="m-kpis"><div class="skeleton">Loading…</div></div>
+    <div class="section panel"><div class="panel-head"><h3>Request rate</h3><span class="sub" id="m-rate-sub"></span></div><div class="chart-box"><canvas id="m-rps"></canvas></div></div>
+    <div class="section grid-2">
+      <div class="panel"><div class="panel-head"><h3>Request latency</h3><span class="sub">end-to-end, per bucket</span></div><div class="chart-box sm"><canvas id="m-lat"></canvas></div></div>
+      <div class="panel"><div class="panel-head"><h3>Time to first token</h3><span class="sub">per bucket</span></div><div class="chart-box sm"><canvas id="m-ttft"></canvas></div></div>
+    </div>
+    <div class="section"><div class="section-head"><h2>Instances</h2><span class="hint">engine-side counters from each worker's system port</span></div><div class="panel" id="m-inst"></div></div>`;
+
+  $('#m-model').addEventListener('change', (e) => { metricsState.model = e.target.value; saveMetricsPrefs(); refresh(); });
+  const refresh = async () => {
+    const q = new URLSearchParams({ window: metricsState.window });
+    if (metricsState.model) q.set('served_model_name', metricsState.model);
+    const [s, h] = await Promise.all([api.get(`/api/prometheus_stats?${q}`), api.get(`/api/rps_history?${q}`).catch(() => null)]);
+    renderMetrics(s, h);
+  };
+  window.addEventListener('omni:refresh', refresh);
+  await refresh();
+  poll(refresh, 10000);
+};
+function saveMetricsPrefs() { try { localStorage.setItem('omni.metrics', JSON.stringify(metricsState)); } catch { /* ignore */ } }
+
+function renderMetrics(s, h) {
+  const wins = s.allowed_windows || [60, 300, 900, 3600];
+  if (!wins.includes(+metricsState.window)) metricsState.window = 300;
+  $('#m-window').innerHTML = wins.map((w) => `<button type="button" data-w="${w}" class="${+w === +metricsState.window ? 'on' : ''}">${fmt.window(w)}</button>`).join('');
+  $$('#m-window button').forEach((b) => b.addEventListener('click', () => { metricsState.window = +b.dataset.w; saveMetricsPrefs(); window.dispatchEvent(new Event('omni:refresh')); }));
+  const served = [...new Set((s.deployments || []).map((d) => d.served_model_name))].sort();
+  const sel = $('#m-model');
+  if (sel.options.length !== served.length + 1) {
+    sel.innerHTML = `<option value="">All models</option>${served.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}`;
+  }
+  sel.value = metricsState.model;
+  const w = s.window_seconds || metricsState.window;
+  $('#m-kpis').innerHTML = [
+    ['Requests', fmt.int(s.requests_window), `${fmt.num(s.rps_window, 2)} req/s`],
+    ['Output tokens', fmt.num(s.output_tokens_window, 0), `${fmt.num((s.output_tokens_window || 0) / w, 0)} tok/s`],
+    ['Avg latency', fmt.secs(s.avg_latency_window_s), 'end to end'],
+    ['TTFT', fmt.secs(s.ttft_p50_s), `p95 ${fmt.secs(s.ttft_p95_s)}`],
+    ['In flight', fmt.int(s.active_requests), `${fmt.int(s.queued_requests)} queued`],
+    ['Migrations', fmt.int(s.migrations_window), `${fmt.int(s.rejections_window)} rejected`],
+  ].map(([l, v, sub]) => `<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-value">${v}</div><div class="kpi-sub">${esc(sub)}</div></div>`).join('');
+  $('#m-rate-sub').textContent = `last ${fmt.window(w)} · ${metricsState.model || 'all models'}`;
+  rpsChart('m-rps', h);
+  histChart('m-lat', s.latency_histogram_window, cssVar('--chart-1'));
+  histChart('m-ttft', s.ttft_histogram_window, cssVar('--chart-2'));
+  const rows = (s.per_worker || []).filter((r) => !metricsState.model || r.served_model_name === metricsState.model);
+  $('#m-inst').innerHTML = rows.length ? `<div class="table-wrap"><table class="t">
+    <thead><tr><th>Instance</th><th>Model</th><th>Status</th><th class="num">Requests (${fmt.window(w)})</th><th class="num">Errors (${fmt.window(w)})</th><th class="num">Running</th><th class="num">Waiting</th><th style="width:150px">KV cache</th><th class="num">Total</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr>
+      <td><div class="cell-title">${esc(r.worker_id || r.host)}</div><div class="cell-sub">GPU ${esc(r.gpu || '?')} · <span class="mono">${esc(r.deployment_id)}</span></div></td>
+      <td class="mono">${esc(r.served_model_name)}</td>
+      <td>${r.healthy ? statusDot('ok', 'Healthy') : statusDot('bad', 'Unhealthy')}${instMetricsNote(r)}</td>
+      <td class="num">${instNum(r, r.processed_window)}</td><td class="num ${r.errors_window ? 'strong' : 'muted'}">${instNum(r, r.errors_window)}</td>
+      <td class="num">${instNum(r, r.running)}</td><td class="num">${instNum(r, r.waiting)}</td>
+      <td>${instKv(r)}</td><td class="num muted">${instNum(r, r.requests_total)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">No instances.</div>';
+}
+
+// ── Hosts ───────────────────────────────────────────────────────────────────
+pages.hosts = async () => {
+  view().innerHTML = `
+    <div class="page-head">
+      <div><h1>Hosts</h1><p>GPU machines running the worker agent. The agent launches engine containers and updates itself from <span class="mono">main</span>.</p></div>
+      <div class="page-actions"><button class="btn" id="btn-update-all">Update all agents</button><button class="btn btn-primary" id="btn-add-host">Add host</button></div>
+    </div>
+    <div id="pending"></div>
+    <div class="panel" id="hosts-table"><div class="skeleton">Loading…</div></div>`;
+  $('#btn-add-host').addEventListener('click', addHostDialog);
+  $('#btn-update-all').addEventListener('click', async () => {
+    if (!await dialog({ title: 'Update every agent?', body: 'Each agent pulls the target commit and restarts itself. Running engines are not touched.', confirmText: 'Update all' })) return;
+    try { await api.post('/api/workers/update_all'); toast('Update requested on all agents', 'ok'); setTimeout(refresh, 3000); }
+    catch (e) { toast(`Update failed: ${e.message}`, 'bad'); }
+  });
+  const refresh = async () => {
+    const [topo, ver] = await Promise.all([loadTopology(), api.get('/api/version').catch(() => null)]);
+    renderHosts(topo, ver);
+  };
+  window.addEventListener('omni:refresh', refresh);
+  await refresh();
+  poll(refresh, 15000);
+};
+
+// One-time install token → the one-line command to run on the new GPU host.
+async function addHostDialog() {
+  let t;
+  try { t = await api.post('/api/enroll/tokens'); }
+  catch (e) { toast(`Could not create an install token: ${e.message}`, 'bad'); return; }
+  const until = new Date(t.expires_at * 1000).toLocaleString();
+  await dialog({
+    title: 'Add a GPU host',
+    wide: true,
+    html: `
+      <p>Run this on the new host. It installs the worker agent (Docker, the NVIDIA container toolkit and git must already be installed) and registers the host here, already accepted.</p>
+      <div class="codeblock"><button type="button" class="btn btn-sm copy" data-copy="${esc(t.command)}">Copy</button><pre>${esc(t.command)}</pre></div>
+      <p class="mt-12">The token works once, for one host, until <b>${esc(until)}</b>. Close this dialog and the token cannot be shown again; issue a new one instead.</p>
+      <p>Options go after the token: <span class="mono">--name &lt;id&gt;</span> (default: the hostname), <span class="mono">--hf-cache &lt;path&gt;</span> (model weights, default <span class="mono">/var/lib/vllm-omni/huggingface</span>), <span class="mono">--hf-token &lt;token&gt;</span> for gated models.</p>`,
+    confirmText: 'Done',
+    cancelText: null,
+  });
+  window.dispatchEvent(new Event('omni:refresh'));
+}
+
+function renderHosts(topo, ver) {
+  const vmap = new Map(((ver && ver.workers) || []).map((w) => [w.worker_id, w]));
+  const pending = topo.hosts.filter((h) => h.status !== 'active');
+  $('#pending').innerHTML = pending.length ? `<div class="panel" style="margin-bottom:16px">
+    <div class="panel-head"><h3>Waiting for approval</h3><span class="sub">agents that registered but are not accepted yet</span></div>
+    <table class="t"><tbody>${pending.map((h) => `<tr><td><div class="cell-title">${esc(h.id)}</div><div class="cell-sub mono">${esc(h.host)}:${esc(h.port)}</div></td>
+      <td class="text-2">${gpuSummary(h.gpus || [])}</td>
+      <td class="actions"><button class="btn btn-sm btn-primary" data-accept="${esc(h.id)}">Accept</button></td></tr>`).join('')}</tbody></table></div>` : '';
+  const hosts = topo.hosts.filter((h) => h.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  const target = ver && ver.target ? ver.target.slice(0, 12) : '';
+  $('#hosts-table').innerHTML = hosts.length ? `<div class="table-wrap"><table class="t">
+    <thead><tr><th>Host</th><th>GPUs</th><th class="num">Allocated</th><th style="width:22%">GPU memory</th><th>Agent</th><th class="actions"></th></tr></thead>
+    <tbody>${hosts.map((h) => {
+      const gpus = h.gpus || [];
+      const alloc = gpus.filter((g) => topo.gpuOwner.has(`${h.id}-${g.id}`)).length;
+      const used = gpus.reduce((a, g) => a + (+g.memory_used || 0), 0), total = gpus.reduce((a, g) => a + (+g.memory_total || 0), 0);
+      const v = vmap.get(h.id);
+      const agent = h.online === false ? `${statusDot('bad', 'No heartbeat')}<div class="cell-sub">last seen ${esc(fmt.ago(h.last_seen))}</div>`
+        : !v ? '<span class="muted">—</span>'
+        : v.updating ? statusDot('warn', 'Updating…')
+        : v.up_to_date ? `${statusDot('ok', 'Up to date')}<div class="cell-sub mono">${esc(String(v.commit).slice(0, 12))}</div>`
+        : `${statusDot('warn', v.commit === 'unknown' ? 'Version unknown' : 'Behind')}<div class="cell-sub mono">${esc(String(v.commit).slice(0, 12))}${target ? ` → ${esc(target)}` : ''}</div>`;
+      return `<tr>
+        <td><a class="cell-title" href="/hosts/${encodeURIComponent(h.id)}">${esc(h.name)}</a>${offlineBadge(h)}<div class="cell-sub mono">${esc(h.host)}:${esc(h.port)}${h.name !== h.id ? ` · ${esc(h.id)}` : ''}</div></td>
+        <td class="text-2">${gpuSummary(gpus)}</td>
+        <td class="num">${alloc} / ${gpus.length}</td>
+        <td>${total ? meter(used / total, `${fmt.gib(used)} / ${fmt.gib(total)}`) : '<span class="badge badge-warn">no GPUs reported</span>'}</td>
+        <td>${agent}</td>
+        <td class="actions"><a class="btn btn-sm" href="/hosts/${encodeURIComponent(h.id)}">Manage</a>
+          <button class="btn btn-sm btn-ghost" data-update="${esc(h.id)}">Update</button>
+          <button class="btn btn-sm btn-ghost" data-rename="${esc(h.id)}" data-name="${esc(h.name)}">Rename</button>
+          <button class="btn btn-sm btn-ghost btn-danger" data-remove="${esc(h.id)}">Remove</button></td></tr>`;
+    }).join('')}</tbody></table></div>` : '<div class="empty">No active hosts.</div>';
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-accept],[data-update],[data-rename],[data-remove]');
+  if (!t) return;
+  const refresh = () => window.dispatchEvent(new Event('omni:refresh'));
+  try {
+    if (t.dataset.accept) {
+      const name = await dialog({ title: 'Accept host', input: { label: 'Display name', value: t.dataset.accept }, confirmText: 'Accept' });
+      if (!name) return;
+      await api.post(`/api/endpoints/${encodeURIComponent(t.dataset.accept)}/accept`, { custom_name: name });
+      toast(`Accepted ${name}`, 'ok');
+    } else if (t.dataset.update) {
+      await api.post(`/api/workers/${encodeURIComponent(t.dataset.update)}/update`);
+      toast(`Update requested on ${t.dataset.update}`, 'ok');
+    } else if (t.dataset.rename) {
+      const name = await dialog({ title: 'Rename host', input: { label: 'Display name', value: t.dataset.name }, confirmText: 'Rename' });
+      if (!name) return;
+      await api.post(`/api/endpoints/${encodeURIComponent(t.dataset.rename)}/accept`, { custom_name: name });
+      toast('Renamed', 'ok');
+    } else if (t.dataset.remove) {
+      if (!await dialog({ title: 'Remove host?', body: `Forgets <span class="mono">${esc(t.dataset.remove)}</span>. Its agent re-registers as pending on its next heartbeat; running engines are not stopped.`, confirmText: 'Remove', danger: true })) return;
+      await api.del(`/api/endpoints/${encodeURIComponent(t.dataset.remove)}`);
+      toast('Host removed', 'ok');
     }
+    refresh();
+  } catch (err) { toast(err.message, 'bad'); }
+});
 
-    const rows = savedConfigs.map(conf => {
-        const dtype = (conf.deployment_type || conf.mode || 'replicas').toUpperCase();
-        const dtypeColor = dtype === 'TP' ? 'bg-primary' : 'bg-secondary';
-        // `image` is the contract field; `vllm_image` is what older saved
-        // configs used, so both are accepted when reading one back.
-        const image = conf.image || conf.vllm_image;
-        const imageTag = image
-            ? `<div class="font-monospace text-muted text-break mt-1" style="font-size:.78rem" title="${escapeHtml(image)}"><i class="fa-brands fa-docker me-1"></i>${escapeHtml(image)}</div>`
-            : '';
-        const extras = [];
-        if (conf.served_model_name) extras.push(`served: ${escapeHtml(conf.served_model_name)}`);
-        if (conf.reasoning_parser) extras.push(`reasoning: ${escapeHtml(conf.reasoning_parser)}`);
-        if (conf.tool_call_parser) extras.push(`tools: ${escapeHtml(conf.tool_call_parser)}`);
-        const extraTag = extras.length
-            ? `<div class="text-muted text-break mt-1" style="font-size:.78rem">${extras.join(' · ')}</div>`
-            : '';
-        return `
-            <tr class="config-row">
-                <td>
-                    <div class="fw-semibold small">${escapeHtml(conf.name)}</div>
-                    <div class="font-monospace text-muted text-break" style="font-size:.82rem" title="${escapeHtml(conf.model)}">${escapeHtml(conf.model)}</div>
-                    ${imageTag}
-                    ${extraTag}
-                </td>
-                <td class="text-nowrap">
-                    <span class="badge ${dtypeColor} me-1">${dtype}</span>
-                    ${engineBadge(conf.engine)}
-                    ${conf.is_embedding ? '<span class="badge bg-info text-dark ms-1">EMBEDDING</span>' : ''}
-                </td>
-                <td class="text-end text-nowrap">
-                    <button class="btn btn-sm btn-outline-danger me-1" onclick="deleteConfig('${conf.name}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
-                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="loadConfig('${conf.name}')"><i class="fa-solid fa-pen me-1"></i>Edit</button>
-                    <button class="btn btn-sm btn-primary" onclick="loadConfig('${conf.name}')"><i class="fa-solid fa-play me-1"></i>Run</button>
-                </td>
-            </tr>`;
-    }).join('');
+// ── Host detail ─────────────────────────────────────────────────────────────
+pages.host = async () => {
+  const wid = document.body.dataset.param;
+  view().innerHTML = `
+    <div class="page-head"><div><div class="text-3"><a href="/hosts">Hosts</a> /</div><h1 id="h-title">${esc(wid)}</h1><p id="h-sub"></p></div></div>
+    <div class="tabs" id="h-tabs"><button data-tab="gpus" class="on">GPUs</button><button data-tab="images">Engine images</button><button data-tab="models">Model cache</button></div>
+    <div id="h-body"></div>`;
+  let tab = (location.hash || '#gpus').slice(1);
+  const show = (t) => {
+    tab = t;
+    history.replaceState(null, '', `#${t}`);
+    $$('#h-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    ({ gpus: hostGpus, images: hostImages, models: hostModels }[t] || hostGpus)(wid);
+  };
+  $$('#h-tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+  const topo = await loadTopology();
+  const h = topo.endpoints[wid];
+  if (!h) { $('#h-body').innerHTML = '<div class="panel empty">Host not found.</div>'; return; }
+  $('#h-title').textContent = h.name;
+  $('#h-sub').innerHTML = `<span class="mono">${esc(h.host)}:${esc(h.port)}</span> · ${gpuSummary(h.gpus || [])}${offlineBadge(h)}${h.online === false ? ` <span class="text-3">GPU data below is the last snapshot before the agent went silent.</span>` : ''}`;
+  show(['gpus', 'images', 'models'].includes(tab) ? tab : 'gpus');
+};
 
-    list.innerHTML = `
-        <div class="col-12">
-            <div class="card table-card">
-                <table class="table table-hover">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="small text-muted fw-semibold">이름 / 모델</th>
-                            <th class="small text-muted fw-semibold">모드</th>
-                            <th class="small text-muted fw-semibold text-end">액션</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                </table>
+async function hostGpus(wid) {
+  const topo = await loadTopology();
+  const h = topo.endpoints[wid];
+  const gpus = h.gpus || [];
+  $('#h-body').innerHTML = `<div class="panel">${gpus.length ? `<div class="table-wrap"><table class="t">
+    <thead><tr><th>GPU</th><th>Model</th><th style="width:30%">Memory</th><th class="num">Utilization</th><th>Assigned to</th></tr></thead>
+    <tbody>${gpus.map((g) => {
+      const d = topo.gpuOwner.get(`${wid}-${g.id}`);
+      return `<tr><td class="strong">${g.id}</td><td>${esc(g.name)}</td>
+        <td>${meter(g.memory_total ? g.memory_used / g.memory_total : 0, `${fmt.gib(g.memory_used)} / ${fmt.gib(g.memory_total)}`)}</td>
+        <td class="num">${fmt.pct(g.utilization)}</td>
+        <td>${d ? `<a href="/models#${encodeURIComponent(d.served_model_name || d.model)}">${esc(d.name)}</a> <span class="cell-sub mono">${esc(d.id)}</span>`
+          : (g.memory_used > 2048 ? '<span class="badge badge-warn">used outside the platform</span>' : '<span class="muted">free</span>')}</td></tr>`;
+    }).join('')}</tbody></table></div>` : '<div class="empty">The agent reports no GPUs. Check the NVIDIA driver and container toolkit on this host.</div>'}</div>`;
+}
+
+async function hostImages(wid) {
+  $('#h-body').innerHTML = `
+    <div class="panel"><div class="panel-head"><h3>Pull an image</h3><span class="sub">Dynamo vLLM runtime images only are used for deploys</span></div>
+      <div class="panel-pad toolbar"><input class="input mono" id="img-name" value="${DEFAULT_IMAGE}" style="flex:1;min-width:260px"><button class="btn btn-primary" id="img-pull">Pull</button></div>
+      <div class="panel-pad" id="img-out-wrap" hidden><div class="console short" id="img-out"></div></div></div>
+    <div class="panel section" id="img-list"><div class="skeleton">Loading…</div></div>`;
+  const load = async () => {
+    try {
+      const imgs = await api.get(`/api/endpoints/${encodeURIComponent(wid)}/images`);
+      $('#img-list').innerHTML = imgs.length ? `<table class="t"><thead><tr><th>Image</th><th>Kind</th><th class="num">Size</th><th>Created</th></tr></thead>
+        <tbody>${imgs.map((i) => `<tr><td class="mono wrap-any">${esc(i.name)}</td><td>${i.engine === 'dynamo' ? badge('Dynamo engine', 'accent') : badge('Agent utility')}</td>
+        <td class="num">${esc(i.size)}</td><td class="text-2">${esc(String(i.created || '').slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No engine images on this host.</div>';
+    } catch (e) { $('#img-list').innerHTML = `<div class="empty">Could not list images: ${esc(e.message)}</div>`; }
+  };
+  $('#img-pull').addEventListener('click', async () => {
+    const image = $('#img-name').value.trim();
+    if (!image) return;
+    const btn = $('#img-pull'), out = $('#img-out');
+    btn.disabled = true; $('#img-out-wrap').hidden = false; out.textContent = `Pulling ${image}…\n`;
+    try {
+      const res = await fetch(`/api/endpoints/${encodeURIComponent(wid)}/images/pull`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+      await streamInto(res, out, (t) => t.replace(/\r/g, '\n'));
+      toast('Pull finished', 'ok');
+    } catch (e) { out.textContent += `\n[error] ${e.message}\n`; }
+    btn.disabled = false;
+    load();
+  });
+  load();
+}
+
+async function hostModels(wid) {
+  $('#h-body').innerHTML = `
+    <div class="panel"><div class="panel-head"><h3>Download weights</h3><span class="sub">into this host's Hugging Face cache</span></div>
+      <div class="panel-pad toolbar"><input class="input mono" id="mdl-name" placeholder="org/model" style="flex:1;min-width:260px">
+        <label class="check"><input type="checkbox" id="mdl-force"> Force re-download</label><button class="btn btn-primary" id="mdl-dl">Download</button></div>
+      <div class="panel-pad" id="mdl-out-wrap" hidden><div class="console short" id="mdl-out"></div></div></div>
+    <div class="panel section" id="mdl-list"><div class="skeleton">Loading…</div></div>`;
+  const load = async () => {
+    try {
+      const ms = await api.get(`/api/endpoints/${encodeURIComponent(wid)}/models`);
+      $('#mdl-list').innerHTML = ms.length ? `<table class="t"><thead><tr><th>Model</th><th class="num">Size on disk</th><th class="actions"></th></tr></thead>
+        <tbody>${ms.map((m) => `<tr><td class="mono wrap-any">${esc(m.repo_id)}</td><td class="num">${esc(m.size)}</td>
+        <td class="actions"><a class="btn btn-sm btn-ghost" href="/deploy?model=${encodeURIComponent(m.repo_id)}">Deploy</a></td></tr>`).join('')}</tbody></table>`
+        : '<div class="empty">The cache is empty.</div>';
+    } catch (e) { $('#mdl-list').innerHTML = `<div class="empty">Could not list models: ${esc(e.message)}</div>`; }
+  };
+  const follow = async (jobId) => {
+    const out = $('#mdl-out'), btn = $('#mdl-dl');
+    $('#mdl-out-wrap').hidden = false; btn.disabled = true;
+    try {
+      const res = await fetch(`/api/endpoints/${encodeURIComponent(wid)}/models/jobs/${encodeURIComponent(jobId)}/logs?offset=0`);
+      await streamInto(res, out, (t) => t.replace(/\r/g, '\n'));
+    } catch (e) { out.textContent += `\n[error] ${e.message}\n`; }
+    btn.disabled = false;
+    load();
+  };
+  $('#mdl-dl').addEventListener('click', async () => {
+    const model_id = $('#mdl-name').value.trim();
+    if (!model_id) return;
+    $('#mdl-out').textContent = '';
+    try {
+      const r = await api.post(`/api/endpoints/${encodeURIComponent(wid)}/models/download`, { model_id, force: $('#mdl-force').checked });
+      follow(r.job_id);
+    } catch (e) { toast(`Download failed: ${e.message}`, 'bad'); }
+  });
+  load();
+  const jobs = await api.get(`/api/endpoints/${encodeURIComponent(wid)}/models/jobs`).catch(() => []);
+  const running = (jobs || []).find((j) => ['running', 'pending', 'queued'].includes(String(j.status).toLowerCase()));
+  if (running) { $('#mdl-name').value = running.model_id || ''; follow(running.job_id || running.id); }
+}
+
+async function streamInto(res, el, transform = (t) => t) {
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    el.textContent += transform(dec.decode(value, { stream: true }));
+    if (el.textContent.length > 200000) el.textContent = el.textContent.slice(-150000);
+    el.scrollTop = el.scrollHeight;
+  }
+}
+
+// ── API access ──────────────────────────────────────────────────────────────
+pages.api = async () => {
+  view().innerHTML = `
+    <div class="page-head"><div><h1>API access</h1><p>OpenAI- and Anthropic-compatible endpoints on one base URL, authenticated with the platform key.</p></div></div>
+    <div class="grid-main-side">
+      <div>
+        <div class="panel"><div class="panel-head"><h3>Endpoints</h3></div>
+          <div class="panel-pad"><dl class="kv" id="api-kv"></dl></div></div>
+        <div class="panel section"><div class="panel-head"><h3>Examples</h3>
+          <select class="input" id="api-model" style="width:auto;min-width:220px"></select></div>
+          <div class="panel-pad">
+            <div class="tabs" id="ex-tabs"><button data-ex="curl" class="on">curl</button><button data-ex="python">Python</button><button data-ex="anthropic">Anthropic</button><button data-ex="claude">Claude Code</button></div>
+            <div class="codeblock"><button class="btn btn-sm copy" id="ex-copy">Copy</button><pre id="ex-code"></pre></div>
+          </div></div>
+        <div class="panel section"><div class="panel-head"><h3>Try it</h3><span class="sub">sent from this page through central to the frontend</span></div>
+          <div class="panel-pad">
+            <div class="form-grid">
+              <div class="field"><label for="pg-key">API key</label><input class="input mono" id="pg-key" type="password" autocomplete="off" placeholder="kept in this browser only"></div>
+              <div class="field"><label for="pg-max">Max tokens</label><input class="input" id="pg-max" type="number" value="512" min="1"></div>
+              <div class="field span-2"><label for="pg-prompt">Message</label><textarea class="input" id="pg-prompt" rows="3" style="font-family:var(--font);font-size:13.5px">Say hello in one sentence.</textarea></div>
             </div>
-        </div>`;
+            <div class="toolbar mt-12"><button class="btn btn-primary" id="pg-send">Send</button><span class="text-3" id="pg-meta"></span></div>
+            <div id="pg-out" class="mt-12"></div>
+          </div></div>
+      </div>
+      <aside class="panel"><div class="panel-head"><h3>Models</h3></div><div id="api-models"><div class="skeleton">Loading…</div></div></aside>
+    </div>`;
+  const topo = await loadTopology();
+  const fe = topo.frontend || {};
+  const base = (fe.public_url || location.origin).replace(/\/$/, '');
+  const models = (fe.models || []).map((m) => m.id);
+  $('#api-kv').innerHTML = `
+    <dt>Base URL</dt><dd><span class="mono">${esc(base)}/v1</span> <button class="btn btn-sm btn-ghost" data-copy="${esc(base)}/v1">Copy</button></dd>
+    <dt>OpenAI</dt><dd class="mono">POST /v1/chat/completions · /v1/completions · /v1/embeddings · GET /v1/models</dd>
+    <dt>Anthropic</dt><dd class="mono">POST /v1/messages</dd>
+    <dt>Auth</dt><dd><span class="mono">Authorization: Bearer &lt;key&gt;</span> or <span class="mono">x-api-key: &lt;key&gt;</span></dd>
+    <dt>Health</dt><dd class="mono">GET ${esc(base)}/health <span class="text-3">(no key)</span></dd>`;
+  $('#api-models').innerHTML = (fe.models || []).length ? `<table class="t"><tbody>${fe.models.map((m) => `<tr>
+    <td><div class="mono wrap-any">${esc(m.id)}</div><div class="cell-sub">${m.ready ? 'ready' : 'not ready'} · ${fmt.int(m.instances)} instance${m.instances === 1 ? '' : 's'}</div></td>
+    <td class="actions"><button class="btn btn-sm btn-ghost" data-copy="${esc(m.id)}">Copy</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No models served.</div>';
+  $('#api-model').innerHTML = models.map((m) => `<option>${esc(m)}</option>`).join('') || '<option>model-id</option>';
+  let ex = 'curl';
+  const renderEx = () => {
+    const m = $('#api-model').value;
+    const code = {
+      curl: `curl ${base}/v1/chat/completions \\\n  -H "Authorization: Bearer $OMNI_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "model": "${m}",\n    "messages": [{"role": "user", "content": "Hello!"}]\n  }'`,
+      python: `import os\nfrom openai import OpenAI\n\nclient = OpenAI(base_url="${base}/v1", api_key=os.environ["OMNI_API_KEY"])\nresp = client.chat.completions.create(\n    model="${m}",\n    messages=[{"role": "user", "content": "Hello!"}],\n)\nprint(resp.choices[0].message.content)`,
+      anthropic: `import os\nimport anthropic\n\nclient = anthropic.Anthropic(base_url="${base}", api_key=os.environ["OMNI_API_KEY"])\nmsg = client.messages.create(\n    model="${m}",\n    max_tokens=1024,\n    messages=[{"role": "user", "content": "Hello!"}],\n)\nprint(msg.content)`,
+      claude: `export ANTHROPIC_BASE_URL="${base}"\nexport ANTHROPIC_AUTH_TOKEN="$OMNI_API_KEY"\nexport ANTHROPIC_MODEL="${m}"\nexport ANTHROPIC_SMALL_FAST_MODEL="${m}"\nclaude`,
+    }[ex];
+    $('#ex-code').textContent = code;
+  };
+  $$('#ex-tabs button').forEach((b) => b.addEventListener('click', () => { ex = b.dataset.ex; $$('#ex-tabs button').forEach((x) => x.classList.toggle('on', x === b)); renderEx(); }));
+  $('#api-model').addEventListener('change', renderEx);
+  $('#ex-copy').addEventListener('click', () => copyText($('#ex-code').textContent));
+  renderEx();
 
-    // Populate modal dropdown
-    const selector = document.getElementById('configSelector');
-    if (selector) {
-        const prevConfig = selector.value;
-        selector.innerHTML = '<option value="">-- Select a Config (Optional) --</option>';
-        savedConfigs.forEach(conf => {
-            const dtype = (conf.deployment_type || conf.mode || 'replicas').toUpperCase();
-            selector.innerHTML += `<option value="${conf.name}">${conf.name} [${dtype}]</option>`;
-        });
-        selector.value = prevConfig;
-    }
-}
-
-window.applySelectedConfig = function () {
-    const selector = document.getElementById('configSelector');
-    if (selector && selector.value) {
-        loadConfig(selector.value);
-    }
-}
-
-function renderEndpoints() {
-    const pendingList = document.getElementById('pending-endpoints-container');
-    const activeList = document.getElementById('active-endpoints-container');
-    if (!pendingList || !activeList) return;
-
-    // Preserve typed text in accept-name inputs
-    const inputCache = {};
-    document.querySelectorAll('[id^=accept-name-]').forEach(el => { inputCache[el.id] = el.value; });
-    const activeId = document.activeElement?.id || null;
-    let selStart = null, selEnd = null;
-    if (activeId && document.activeElement.tagName === 'INPUT') {
-        try { selStart = document.activeElement.selectionStart; selEnd = document.activeElement.selectionEnd; } catch (e) {}
-    }
-
-    pendingList.innerHTML = '';
-    activeList.innerHTML = '';
-    let hasPending = false, hasActive = false;
-    const activeRows = [];
-
-    Object.values(endpoints).forEach(ep => {
-        if (ep.status === 'pending') {
-            hasPending = true;
-            pendingList.innerHTML += `
-                <div class="col-md-6 col-lg-4">
-                    <div class="card" style="border-left:3px solid #f59e0b">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div>
-                                    <div class="fw-semibold">신규 노드 감지됨</div>
-                                    <div class="text-muted small">${ep.gpus.length}개 GPU · ${escapeHtml(ep.host)}:${escapeHtml(ep.port)}</div>
-                                </div>
-                                <span class="badge bg-warning text-dark">Pending</span>
-                            </div>
-                            <div class="text-muted mb-3 font-monospace small">${escapeHtml(ep.id)}</div>
-                            <div class="input-group">
-                                <input type="text" id="accept-name-${escapeHtml(ep.id)}" class="form-control" placeholder="노드 이름 지정" value="${escapeHtml(inputCache[`accept-name-${ep.id}`] || ep.id)}">
-                                <button class="btn btn-success" onclick="acceptEndpoint('${escapeHtml(ep.id)}')">
-                                    <i class="fa-solid fa-check me-1"></i>Accept
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>`;
-        } else if (ep.status === 'active') {
-            hasActive = true;
-            const safeId = escapeHtml(ep.id);
-            const epUrlId = encodeURIComponent(ep.id);
-            activeRows.push(`
-                <div class="ep-row" style="border-left:3px solid #22c55e">
-                    <div class="ep-row-info">
-                        <div class="ep-row-title">
-                            <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block"></span>
-                            <span class="fw-semibold">${escapeHtml(ep.name)}</span>
-                            <span class="badge bg-success" style="font-size:.72rem">Active</span>
-                            <span class="badge bg-secondary" style="font-size:.72rem">${ep.gpus.length} GPUs</span>
-                        </div>
-                        <div class="ep-row-meta">
-                            <span class="text-muted font-monospace">${escapeHtml(ep.host)}:${escapeHtml(ep.port)}</span>
-                            <span class="text-muted font-monospace" style="word-break:break-all">${safeId}</span>
-                        </div>
-                    </div>
-                    <div class="ep-row-actions">
-                        <button class="btn btn-sm btn-outline-secondary" data-id="${encodeURIComponent(ep.id)}" data-name="${encodeURIComponent(ep.name)}" onclick="renameEndpoint(decodeURIComponent(this.dataset.id), decodeURIComponent(this.dataset.name))">
-                            <i class="fa-solid fa-pen me-1"></i>이름 변경
-                        </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="resetEndpoint('${escapeHtml(ep.id)}')">
-                            <i class="fa-solid fa-trash me-1"></i>제거
-                        </button>
-                        <a href="/endpoints/${epUrlId}/images" class="btn btn-sm btn-outline-primary">
-                            <i class="fa-brands fa-docker me-1"></i>Images
-                        </a>
-                        <a href="/endpoints/${epUrlId}/models" class="btn btn-sm btn-outline-success">
-                            <i class="fa-solid fa-robot me-1"></i>Models
-                        </a>
-                    </div>
-                </div>`);
-        }
-    });
-
-    if (!hasPending) pendingList.innerHTML = '<div class="col-12 text-muted">등록 대기 중인 호스트가 없습니다.</div>';
-    if (!hasActive) {
-        activeList.innerHTML = '<p class="text-muted p-3 mb-0">활성화된 호스트가 없습니다.</p>';
-    } else {
-        activeList.innerHTML = activeRows.join('');
-    }
-
-    if (activeId) {
-        const el = document.getElementById(activeId);
-        if (el) {
-            el.focus();
-            if (selStart !== null && el.setSelectionRange) { try { el.setSelectionRange(selStart, selEnd); } catch (e) {} }
-        }
-    }
-}
-
-// ---- Worker versions / updates panel (endpoints page) ----
-
-async function fetchVersionInfo() {
-    if (!document.getElementById('worker-versions-container')) return;
+  try { $('#pg-key').value = localStorage.getItem('omni.apiKey') || ''; } catch { /* ignore */ }
+  $('#pg-send').addEventListener('click', async () => {
+    const key = $('#pg-key').value.trim();
+    try { key ? localStorage.setItem('omni.apiKey', key) : localStorage.removeItem('omni.apiKey'); } catch { /* ignore */ }
+    const btn = $('#pg-send'); btn.disabled = true;
+    const model = $('#api-model').value;
+    $('#pg-meta').textContent = 'Waiting for the model…';
+    $('#pg-out').innerHTML = '';
+    const t0 = performance.now();
     try {
-        const res = await fetch('/api/version');
-        if (!res.ok) throw new Error(res.statusText);
-        versionInfo = await res.json();
-    } catch (err) {
-        console.error('Failed to fetch version info', err);
-        return; // keep last rendered state on transient errors
+      const res = await fetch('/api/gateway/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+        body: JSON.stringify({ model, max_tokens: parseInt($('#pg-max').value, 10) || 512, messages: [{ role: 'user', content: $('#pg-prompt').value }] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const dt = ((performance.now() - t0) / 1000).toFixed(2);
+      if (!res.ok) throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
+      const msg = data.choices?.[0]?.message || {};
+      const reasoning = msg.reasoning_content || msg.reasoning || '';
+      $('#pg-meta').textContent = `${dt} s · ${data.usage?.prompt_tokens ?? '?'} in / ${data.usage?.completion_tokens ?? '?'} out · finish: ${data.choices?.[0]?.finish_reason ?? '?'}`;
+      $('#pg-out').innerHTML = `${reasoning ? `<div class="label">Reasoning</div><div class="console short mt-8" style="background:var(--surface-2);color:var(--text-2)">${esc(reasoning)}</div><div class="label mt-12">Answer</div>` : ''}
+        <div class="console short mt-8" style="background:var(--surface-2);color:var(--text)">${esc(msg.content || JSON.stringify(msg.tool_calls || data, null, 2))}</div>`;
+    } catch (e) {
+      $('#pg-meta').textContent = '';
+      $('#pg-out').innerHTML = `<div class="notice bad">${esc(e.message)}</div>`;
     }
-    renderWorkerVersions();
-}
+    btn.disabled = false;
+  });
+};
 
-function renderWorkerVersions() {
-    const container = document.getElementById('worker-versions-container');
-    if (!container || !versionInfo) return;
-
-    const target = versionInfo.target;
-    const branch = versionInfo.branch;
-    const autoUpdate = !!versionInfo.auto_update;
-    const workers = versionInfo.workers || [];
-    // With no computable target (no repo mounted on central) drift is
-    // meaningless — don't flag it, but updates are still allowed.
-    const hasDrift = !!target && workers.some(w => w.drift && !w.updating && w.status === 'active');
-
-    const headerHtml = `
-        <div class="d-flex align-items-center flex-wrap gap-2 p-3 border-bottom">
-            ${target
-                ? `<span class="text-muted small">Target:</span>
-                   <span class="font-monospace small">${escapeHtml(String(target).slice(0, 12))}</span>`
-                : '<span class="text-muted small fst-italic">target version unavailable</span>'}
-            ${branch ? `<span class="badge bg-light text-secondary border"><i class="fa-solid fa-code-branch me-1"></i>${escapeHtml(branch)}</span>` : ''}
-            <span class="badge ${autoUpdate ? 'bg-success' : 'bg-secondary'}">Auto-update: ${autoUpdate ? 'on' : 'off'}</span>
-            <button id="update-all-drifted-btn" class="btn btn-sm btn-outline-primary ms-auto" ${hasDrift ? '' : 'disabled'}>
-                <i class="fa-solid fa-rotate me-1"></i>Update all drifted
-            </button>
-        </div>`;
-
-    if (workers.length === 0) {
-        container.innerHTML = headerHtml + '<p class="text-muted p-3 mb-0">No workers reported.</p>';
-        return;
-    }
-
-    const rows = workers.map(w => {
-        const commit = String(w.commit ?? 'unknown');
-        const commitHtml = commit === 'unmanaged'
-            ? '<span class="text-warning">unmanaged</span>'
-            : `<span class="font-monospace">${escapeHtml(commit)}</span>`;
-
-        let stateHtml;
-        if (w.updating) {
-            stateHtml = '<span class="badge bg-info text-dark"><i class="fa-solid fa-rotate fa-spin me-1"></i>updating</span>';
-        } else if (w.up_to_date) {
-            stateHtml = '<span class="badge bg-success"><i class="fa-solid fa-check me-1"></i>up to date</span>';
-        } else if (w.drift && target) {
-            stateHtml = '<span class="badge bg-warning text-dark"><i class="fa-solid fa-triangle-exclamation me-1"></i>drift</span>';
-        } else {
-            stateHtml = '<span class="badge bg-light text-muted border">&mdash; unknown</span>';
-        }
-
-        const statusHtml = w.status === 'active'
-            ? '<span class="badge bg-success">Active</span>'
-            : `<span class="badge bg-warning text-dark">${escapeHtml(w.status)}</span>`;
-
-        const disabled = w.up_to_date || w.updating || w.status !== 'active';
-        let updatedAt = '';
-        if (w.updated_at) {
-            const d = new Date(w.updated_at);
-            updatedAt = isNaN(d) ? String(w.updated_at) : d.toLocaleString();
-        }
-
-        return `<tr>
-            <td>
-                <div class="fw-semibold">${escapeHtml(w.name || w.worker_id)}</div>
-                <div class="text-muted small font-monospace">${escapeHtml(w.worker_id)}</div>
-            </td>
-            <td>${statusHtml}</td>
-            <td>${commitHtml}</td>
-            <td>${stateHtml}</td>
-            <td class="text-muted small">${escapeHtml(updatedAt)}</td>
-            <td class="text-end">
-                <button class="btn btn-sm btn-outline-primary" data-worker-id="${escapeHtml(w.worker_id)}" ${disabled ? 'disabled' : ''}>
-                    <i class="fa-solid fa-arrow-up me-1"></i>Update
-                </button>
-            </td>
-        </tr>`;
+// ── Logs ────────────────────────────────────────────────────────────────────
+pages.logs = async () => {
+  const depId = document.body.dataset.param;
+  view().innerHTML = `
+    <div class="page-head"><div><div class="text-3"><a href="/models">Models</a> /</div><h1>Logs <span class="mono text-3" style="font-size:16px">${esc(depId)}</span></h1><p id="lg-sub"></p></div></div>
+    <div class="panel">
+      <div class="panel-head"><div class="toolbar" style="flex:1">
+        <input class="input" id="lg-filter" placeholder="Filter lines" style="max-width:280px">
+        <label class="check"><input type="checkbox" id="lg-follow" checked> Follow</label>
+        <label class="check"><input type="checkbox" id="lg-errors"> Errors only</label>
+        <span class="spacer"></span><span class="text-3" id="lg-state">connecting…</span>
+        <button class="btn btn-sm" id="lg-clear">Clear</button><button class="btn btn-sm" id="lg-dl">Download</button></div></div>
+      <div class="console tall" id="lg-out" style="border-radius:0 0 var(--radius) var(--radius)"></div>
+    </div>`;
+  const topo = await loadTopology().catch(() => null);
+  const dep = topo && topo.deployments.find((d) => d.id === depId);
+  $('#lg-sub').innerHTML = dep ? `${esc(dep.name)} · <span class="mono">${esc(dep.served_model_name)}</span> · ${esc(topologyText(dep))}` : 'Deployment not found in the control plane — showing whatever the agents return.';
+  const lines = [];
+  const MAX = 5000;
+  const out = $('#lg-out');
+  const isErr = (l) => /\b(error|exception|traceback|failed|fatal)\b/i.test(l);
+  const isWarn = (l) => /\bwarn(ing)?\b/i.test(l);
+  const render = () => {
+    const f = $('#lg-filter').value.toLowerCase(), errs = $('#lg-errors').checked;
+    const shown = lines.filter((l) => (!f || l.toLowerCase().includes(f)) && (!errs || isErr(l)));
+    out.innerHTML = shown.slice(-2000).map((l) => {
+      const m = l.match(/^(\[[^\]]+\])\s?(.*)$/);
+      const node = m ? `<span class="ln-node">${esc(m[1])}</span> ` : '';
+      const body = esc(m ? m[2] : l);
+      return `<div class="${isErr(l) ? 'ln-err' : isWarn(l) ? 'ln-warn' : ''}">${node}${body}</div>`;
     }).join('');
-
-    container.innerHTML = `${headerHtml}
-        <div style="overflow-x:auto">
-            <table class="table table-hover">
-                <thead class="table-light">
-                    <tr>
-                        <th>Worker</th>
-                        <th>Status</th>
-                        <th>Commit</th>
-                        <th>State</th>
-                        <th>Updated</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>${rows}</tbody>
-            </table>
-        </div>`;
-}
-
-async function updateWorker(workerId) {
-    try {
-        const res = await fetch(`/api/workers/${encodeURIComponent(workerId)}/update`, { method: 'POST' });
-        const body = await res.json().catch(() => ({}));
-        if (res.ok) {
-            showAlert('success', `Update triggered for ${escapeHtml(workerId)}`);
-        } else {
-            // 409 (mid-deploy) and other errors carry a {detail} message
-            showAlert('danger', `Update failed for ${escapeHtml(workerId)}: ${escapeHtml(body.detail || res.statusText)}`);
-        }
-    } catch (err) {
-        showAlert('danger', 'Network error while triggering update');
-    }
-    setTimeout(fetchVersionInfo, 3000);
-}
-
-async function updateAllWorkers() {
-    try {
-        const res = await fetch('/api/workers/update_all', { method: 'POST' });
-        const body = await res.json().catch(() => ({}));
-        if (res.ok) {
-            const summary = Object.entries(body.results || {})
-                .map(([wid, r]) => `${escapeHtml(wid)}: ${escapeHtml(r)}`)
-                .join('<br>');
-            showAlert('info', 'Update all triggered.' + (summary ? '<br>' + summary : ''));
-        } else {
-            showAlert('danger', `Update all failed: ${escapeHtml(body.detail || res.statusText)}`);
-        }
-    } catch (err) {
-        showAlert('danger', 'Network error while triggering update all');
-    }
-    setTimeout(fetchVersionInfo, 3000);
-}
-
-async function renderImagePanelBody(wid, bodyEl) {
-    // Show loading while fetching
-    if (!epImages.has(wid)) {
-        bodyEl.innerHTML = '<div class="text-muted small py-1">Loading images...</div>';
-        try {
-            const resp = await fetch(`/api/endpoints/${wid}/images`);
-            if (resp.ok) {
-                epImages.set(wid, await resp.json());
-            } else if (resp.status === 501) {
-                bodyEl.innerHTML = `
-                    <div class="text-warning small py-2">
-                        <i class="fa-solid fa-triangle-exclamation me-1"></i>
-                        이 호스트의 워커 에이전트가 이미지 관리를 지원하지 않습니다. 워커를 업데이트하세요.
-                    </div>`;
-                return;
-            } else {
-                epImages.set(wid, []);
-            }
-        } catch (e) {
-            epImages.set(wid, []);
-        }
-    }
-
-    const images = epImages.get(wid) || [];
-    const safeWid = escapeHtml(wid);
-
-    const imageRows = _renderImageRows(images, safeWid);
-
-    bodyEl.innerHTML = `
-        <div class="mb-2" style="font-size:.8rem;font-weight:600;color:#374151;margin-top:.25rem">
-            <i class="fa-brands fa-docker me-1"></i>Pulled engine images
-        </div>
-        <div class="mb-3" id="img-list-${safeWid}">${imageRows}</div>
-        <div style="font-size:.8rem;font-weight:600;color:#374151;margin-bottom:.4rem">Pull an image</div>
-        <div class="d-flex flex-wrap gap-1 mb-2">
-            <button class="btn btn-sm btn-outline-success" style="font-size:.72rem;padding:.1rem .45rem"
-                data-wid="${safeWid}" data-image="${escapeHtml(ENGINE_IMAGE.dynamo)}" onclick="fillPullImage(this)">
-                Dynamo engine image
-            </button>
-            <button class="btn btn-sm btn-outline-secondary" style="font-size:.72rem;padding:.1rem .45rem"
-                data-wid="${safeWid}" data-image="${escapeHtml(ENGINE_IMAGE.vllm)}" onclick="fillPullImage(this)">
-                vLLM (legacy)
-            </button>
-        </div>
-        <div class="input-group input-group-sm mb-2">
-            <input type="text" class="form-control font-monospace" id="pull-image-${safeWid}"
-                placeholder="${escapeHtml(ENGINE_IMAGE.dynamo)}" value="${escapeHtml(ENGINE_IMAGE.dynamo)}" style="font-size:.8rem">
-            <button class="btn btn-primary" id="pull-btn-${safeWid}" data-wid="${safeWid}"
-                onclick="pullImageFromInput(this.dataset.wid)">
-                <i class="fa-solid fa-download me-1"></i>Pull
-            </button>
-        </div>
-        <div id="pull-output-wrap-${safeWid}" style="display:none">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <span style="font-size:.75rem;color:#6b7280">Pull output</span>
-                <button class="btn btn-sm" style="font-size:.7rem;padding:.05rem .4rem;color:#9ca3af"
-                    data-wid="${safeWid}" onclick="clearPullOutput(this.dataset.wid)">
-                    <i class="fa-solid fa-xmark me-1"></i>Clear
-                </button>
-            </div>
-            <pre id="pull-output-${safeWid}" class="mb-0"
-                style="max-height:220px;overflow-y:auto;background:#111;color:#86efac;font-size:.75rem;border-radius:.4rem;padding:.6rem .8rem"></pre>
-        </div>
-    `;
-}
-
-async function refreshImageList(wid) {
-    const safeWid = escapeHtml(wid);
-    const listEl = document.getElementById(`img-list-${safeWid}`);
-    if (!listEl) return;
-
-    epImages.delete(wid);
-    listEl.innerHTML = '<div class="text-muted small py-1">Refreshing...</div>';
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/images`);
-        if (resp.ok) epImages.set(wid, await resp.json());
-        else epImages.set(wid, []);
-    } catch (e) {
-        epImages.set(wid, []);
-    }
-
-    const images = epImages.get(wid) || [];
-    listEl.innerHTML = _renderImageRows(images, safeWid);
-}
-
-// Image list rows. The Dynamo runtime image is what `engine=dynamo` instances
-// run, so it is called out as the engine image; vllm/vllm-openai is legacy.
-function _renderImageRows(images, safeWid) {
-    if (!images || images.length === 0) {
-        return '<div class="text-muted small py-1">No engine images found on this host.</div>';
-    }
-    return images.map(img => {
-        const safeName = escapeHtml(img.name);
-        const name = String(img.name || '');
-        let tag = '';
-        if (name.startsWith('nvcr.io/nvidia/ai-dynamo/vllm-runtime')) {
-            tag = '<span class="badge bg-success ms-2" style="font-size:.66rem">ENGINE IMAGE (DYNAMO)</span>';
-        } else if (name.startsWith('vllm/vllm-openai')) {
-            tag = '<span class="badge bg-secondary ms-2" style="font-size:.66rem">LEGACY (VLLM)</span>';
-        }
-        return `
-            <div class="d-flex align-items-center justify-content-between gap-2 py-1 flex-wrap" style="border-bottom:1px solid #f1f5f9">
-                <div class="text-break">
-                    <span class="font-monospace small fw-semibold">${safeName}</span>
-                    <span class="text-muted ms-2" style="font-size:.78rem">${escapeHtml(img.size || '')}</span>
-                    ${tag}
-                </div>
-                <button class="btn btn-sm btn-outline-secondary" style="font-size:.72rem;padding:.1rem .45rem"
-                    data-wid="${safeWid}" data-image="${safeName}"
-                    onclick="pullImageFromBtn(this)">
-                    <i class="fa-solid fa-arrow-rotate-right me-1"></i>Update
-                </button>
-            </div>`;
-    }).join('');
-}
-
-window.clearPullOutput = function(wid) {
-    const safeWid = escapeHtml(wid);
-    const wrap = document.getElementById(`pull-output-wrap-${safeWid}`);
-    const pre = document.getElementById(`pull-output-${safeWid}`);
-    if (pre) pre.textContent = '';
-    if (wrap) wrap.style.display = 'none';
+    if ($('#lg-follow').checked) out.scrollTop = out.scrollHeight;
+  };
+  let pending = false;
+  const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } };
+  ['input', 'change'].forEach((ev) => { $('#lg-filter').addEventListener(ev, schedule); $('#lg-errors').addEventListener(ev, schedule); });
+  $('#lg-clear').addEventListener('click', () => { lines.length = 0; render(); });
+  $('#lg-dl').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+    a.download = `${depId}.log`; a.click(); URL.revokeObjectURL(a.href);
+  });
+  const src = new EventSource(`/api/deployments/${encodeURIComponent(depId)}/logs`);
+  src.onopen = () => { $('#lg-state').textContent = 'live'; };
+  src.onmessage = (e) => {
+    for (const l of String(e.data).split('\n')) if (l.trim()) lines.push(l);
+    if (lines.length > MAX) lines.splice(0, lines.length - MAX);
+    schedule();
+  };
+  src.onerror = () => { $('#lg-state').textContent = src.readyState === EventSource.CLOSED ? 'disconnected' : 'reconnecting…'; };
 };
 
-async function renderModelPanelBody(wid, bodyEl) {
-    if (!epModels.has(wid)) {
-        bodyEl.innerHTML = '<div class="text-muted small py-1">Loading models...</div>';
-        try {
-            const resp = await fetch(`/api/endpoints/${wid}/models`);
-            if (resp.ok) {
-                epModels.set(wid, await resp.json());
-            } else if (resp.status === 501) {
-                bodyEl.innerHTML = `<div class="text-warning small py-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>이 호스트의 워커 에이전트가 모델 관리를 지원하지 않습니다. 워커를 업데이트하세요.</div>`;
-                return;
-            } else {
-                epModels.set(wid, []);
-            }
-        } catch (e) {
-            epModels.set(wid, []);
-        }
-    }
-
-    const models = epModels.get(wid) || [];
-    const safeWid = escapeHtml(wid);
-
-    const modelRows = _renderModelRows(models, safeWid);
-
-    bodyEl.innerHTML = `
-        <div class="mb-2" style="font-size:.8rem;font-weight:600;color:#374151;margin-top:.25rem">
-            <i class="fa-solid fa-robot me-1"></i>Cached HF Models
-        </div>
-        <div class="mb-3" id="model-list-${safeWid}">${modelRows}</div>
-        <div style="font-size:.8rem;font-weight:600;color:#374151;margin-bottom:.4rem">Download Model</div>
-        <div class="input-group input-group-sm mb-2">
-            <input type="text" class="form-control font-monospace" id="model-id-${safeWid}"
-                placeholder="Qwen/Qwen3-30B-A3B" style="font-size:.8rem">
-            <button class="btn btn-primary" data-wid="${safeWid}" onclick="downloadModelFromInput(this.dataset.wid)">
-                <i class="fa-solid fa-download me-1"></i>Download
-            </button>
-        </div>
-        <div id="model-output-wrap-${safeWid}" style="display:none">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <span style="font-size:.75rem;color:#6b7280">Download output</span>
-                <button class="btn btn-sm" style="font-size:.7rem;padding:.05rem .4rem;color:#9ca3af"
-                    data-wid="${safeWid}" onclick="clearModelOutput(this.dataset.wid)">
-                    <i class="fa-solid fa-xmark me-1"></i>Clear
-                </button>
-            </div>
-            <pre id="model-output-${safeWid}"
-                style="max-height:220px;overflow-y:auto;background:#111;color:#86efac;font-size:.75rem;border-radius:.4rem;padding:.6rem .8rem;margin-bottom:0"></pre>
-        </div>
-    `;
-
-    // Auto-reconnect to any active/recent download job
-    _reconnectDownloadIfActive(wid);
-}
-
-async function refreshModelList(wid) {
-    const safeWid = escapeHtml(wid);
-    const listEl = document.getElementById(`model-list-${safeWid}`);
-    if (!listEl) return;
-
-    epModels.delete(wid);
-    listEl.innerHTML = '<div class="text-muted small py-1">Refreshing...</div>';
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/models`);
-        if (resp.ok) epModels.set(wid, await resp.json());
-        else epModels.set(wid, []);
-    } catch (e) {
-        epModels.set(wid, []);
-    }
-
-    const models = epModels.get(wid) || [];
-    listEl.innerHTML = _renderModelRows(models, safeWid);
-}
-
-function _renderModelRows(models, safeWid) {
-    if (!models || models.length === 0) {
-        return '<div class="text-muted small py-1">No HuggingFace models cached on this host.</div>';
-    }
-    return models.map(m => {
-        const safeId = escapeHtml(m.repo_id);
-        return `
-            <div class="d-flex align-items-center justify-content-between py-1" style="border-bottom:1px solid #f1f5f9">
-                <div>
-                    <span class="font-monospace small fw-semibold">${safeId}</span>
-                    <span class="text-muted ms-2" style="font-size:.78rem">${escapeHtml(m.size || '')}</span>
-                </div>
-                <div class="d-flex gap-1">
-                    <button class="btn btn-sm btn-outline-primary" style="font-size:.72rem;padding:.1rem .45rem"
-                        data-wid="${safeWid}" data-model="${safeId}" onclick="checkModelUpdate(this)"
-                        title="Check for a newer revision and update only if available">
-                        <i class="fa-solid fa-rotate me-1"></i>Check for update
-                    </button>
-                    <button class="btn btn-sm btn-outline-danger" style="font-size:.72rem;padding:.1rem .45rem"
-                        data-wid="${safeWid}" data-model="${safeId}" onclick="forceRedownloadModel(this)"
-                        title="Re-download every file from scratch, ignoring the cache">
-                        <i class="fa-solid fa-arrow-rotate-right me-1"></i>Force Redownload
-                    </button>
-                </div>
-            </div>`;
-    }).join('');
-}
-
-window.downloadModelFromInput = async function(wid) {
-    const safeWid = escapeHtml(wid);
-    const modelId = document.getElementById(`model-id-${safeWid}`)?.value.trim();
-    if (!modelId) return;
-    await _doDownloadModel(wid, modelId, false);
-};
-
-window.checkModelUpdate = async function(btn) {
-    await _doDownloadModel(btn.dataset.wid, btn.dataset.model, false);
-};
-
-window.forceRedownloadModel = async function(btn) {
-    if (!confirm(`Force re-download "${btn.dataset.model}"?\nThis re-downloads every file from scratch, ignoring the cache.`)) return;
-    await _doDownloadModel(btn.dataset.wid, btn.dataset.model, true);
-};
-
-async function _doDownloadModel(wid, modelId, force = false) {
-    if (modelDownloadInProgress.has(wid)) return;
-
-    const safeWid = escapeHtml(wid);
-    const outputEl = document.getElementById(`model-output-${safeWid}`);
-    const outputWrap = document.getElementById(`model-output-wrap-${safeWid}`);
-
-    if (outputEl) outputEl.textContent = `${force ? 'Force re-downloading' : 'Checking'}: ${modelId}...\n`;
-    if (outputWrap) outputWrap.style.display = '';
-
-    let job_id;
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/models/download`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model_id: modelId, force: force })
-        });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            if (outputEl) outputEl.textContent += `\n[Error] ${err.detail || resp.statusText}\n`;
-            return;
-        }
-        const data = await resp.json();
-        job_id = data.job_id;
-    } catch (e) {
-        if (outputEl) outputEl.textContent += `\n[Error] ${e}\n`;
-        return;
-    }
-
-    localStorage.setItem(`model_job_${wid}`, JSON.stringify({ job_id, model_id: modelId }));
-    await _streamJobLogs(wid, job_id, 0);
-}
-
-async function _streamJobLogs(wid, job_id, offset) {
-    modelDownloadInProgress.add(wid);
-    const safeWid = escapeHtml(wid);
-    const outputEl = document.getElementById(`model-output-${safeWid}`);
-    const outputWrap = document.getElementById(`model-output-wrap-${safeWid}`);
-    if (outputWrap) outputWrap.style.display = '';
-    document.querySelectorAll(`#model-panel-${safeWid} button`).forEach(el => { el.disabled = true; });
-
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/models/jobs/${job_id}/logs?offset=${offset}`);
-        if (!resp.ok) {
-            if (outputEl) outputEl.textContent += `\n[Error] HTTP ${resp.status}\n`;
-            return;
-        }
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (outputEl) {
-                outputEl.textContent += decoder.decode(value, { stream: true });
-                outputEl.scrollTop = outputEl.scrollHeight;
-            }
-        }
-        await refreshModelList(wid);
-        localStorage.removeItem(`model_job_${wid}`);
-    } catch (e) {
-        if (outputEl) outputEl.textContent += `\n[Error] ${e}\n`;
-    } finally {
-        modelDownloadInProgress.delete(wid);
-        document.querySelectorAll(`#model-panel-${safeWid} button`).forEach(el => { el.disabled = false; });
-    }
-}
-
-async function _reconnectDownloadIfActive(wid) {
-    const stored = localStorage.getItem(`model_job_${wid}`);
-    if (!stored) return;
-    let jobInfo;
-    try { jobInfo = JSON.parse(stored); } catch { localStorage.removeItem(`model_job_${wid}`); return; }
-
-    const safeWid = escapeHtml(wid);
-    const outputEl = document.getElementById(`model-output-${safeWid}`);
-    const outputWrap = document.getElementById(`model-output-wrap-${safeWid}`);
-
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/models/jobs`);
-        if (!resp.ok) { localStorage.removeItem(`model_job_${wid}`); return; }
-        const jobs = await resp.json();
-        const job = jobs.find(j => j.job_id === jobInfo.job_id);
-        if (!job) { localStorage.removeItem(`model_job_${wid}`); return; }
-
-        if (outputEl) outputEl.textContent = '';
-        if (outputWrap) outputWrap.style.display = '';
-
-        if (job.status === 'running') {
-            if (outputEl) outputEl.textContent = `[Reconnecting to download: ${jobInfo.model_id}]\n`;
-        }
-        // Stream all buffered lines (offset=0), works for both running and finished jobs
-        await _streamJobLogs(wid, jobInfo.job_id, 0);
-    } catch (e) {
-        localStorage.removeItem(`model_job_${wid}`);
-    }
-}
-
-window.clearModelOutput = function(wid) {
-    const safeWid = escapeHtml(wid);
-    const wrap = document.getElementById(`model-output-wrap-${safeWid}`);
-    const pre = document.getElementById(`model-output-${safeWid}`);
-    if (pre) pre.textContent = '';
-    if (wrap) wrap.style.display = 'none';
-};
-
-window.pullImageFromBtn = async function(btn) {
-    const wid = btn.dataset.wid;
-    const image = btn.dataset.image;
-    await _doPullImage(wid, image);
-};
-
-window.fillPullImage = function(btn) {
-    const input = document.getElementById(`pull-image-${btn.dataset.wid}`);
-    if (input) input.value = btn.dataset.image;
-};
-
-window.pullImageFromInput = async function(wid) {
-    const el = document.getElementById(`pull-image-${wid}`);
-    const image = (el?.value.trim()) || ENGINE_IMAGE.dynamo;
-    await _doPullImage(wid, image);
-};
-
-async function _doPullImage(wid, image) {
-    if (pullInProgress.has(wid)) return;
-    pullInProgress.add(wid);
-
-    const safeWid = escapeHtml(wid);
-    const outputEl = document.getElementById(`pull-output-${safeWid}`);
-    const outputWrap = document.getElementById(`pull-output-wrap-${safeWid}`);
-
-    if (outputEl) { outputEl.textContent = `Pulling ${image}...\n`; }
-    if (outputWrap) { outputWrap.style.display = ''; }
-
-    // Disable interactive elements in this panel
-    document.querySelectorAll(`#img-panel-${safeWid} button`).forEach(el => { el.disabled = true; });
-
-    try {
-        const resp = await fetch(`/api/endpoints/${wid}/images/pull`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image })
-        });
-        if (!resp.ok) {
-            if (outputEl) outputEl.textContent += `\n[Error] HTTP ${resp.status}\n`;
-            return;
-        }
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (outputEl) { outputEl.textContent += decoder.decode(value, { stream: true }); outputEl.scrollTop = outputEl.scrollHeight; }
-        }
-        // Refresh only the image list — output stays visible
-        await refreshImageList(wid);
-    } catch (e) {
-        if (outputEl) outputEl.textContent += `\n[Error] ${e}\n`;
-    } finally {
-        pullInProgress.delete(wid);
-        document.querySelectorAll(`#img-panel-${safeWid} button`).forEach(el => { el.disabled = false; });
-    }
-}
-
-// Suggestions for the (optional) image override: every image already pulled on
-// an active host, plus the two defaults.
-async function fetchAllWorkerImages() {
-    const activeWorkers = Object.values(endpoints).filter(ep => ep.status === 'active');
-    const allImages = new Set([ENGINE_IMAGE.dynamo, ENGINE_IMAGE.vllm]);
-    await Promise.all(activeWorkers.map(async ep => {
-        try {
-            const resp = await fetch(`/api/endpoints/${ep.id}/images`);
-            if (resp.ok) {
-                const imgs = await resp.json();
-                imgs.forEach(img => allImages.add(img.name));
-            }
-        } catch (e) {}
-    }));
-    const datalist = document.getElementById('deploy-image-datalist');
-    if (datalist) datalist.innerHTML = [...allImages].map(n => `<option value="${escapeHtml(n)}">`).join('');
-}
-
-window.handleEngineChange = function() {
-    const engine = document.getElementById('deployEngine')?.value || 'dynamo';
-    const imgEl = document.getElementById('deployImage');
-    if (imgEl) imgEl.placeholder = ENGINE_IMAGE[engine] || ENGINE_IMAGE.dynamo;
-    // The legacy vLLM engine serves its own endpoint and is not routed by the
-    // Dynamo frontend — say so instead of silently deploying something the API
-    // page won't list.
-    document.querySelectorAll('.deploy-legacy-warning').forEach(el => {
-        el.style.display = engine === 'vllm' ? '' : 'none';
-    });
-    document.querySelectorAll('.deploy-dynamo-only').forEach(el => {
-        el.style.display = engine === 'dynamo' ? '' : 'none';
-    });
-    fetchAllWorkerImages();
-};
-
-async function acceptEndpoint(id) {
-    const btn = event ? event.currentTarget : null;
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Working...';
-    }
-    try {
-        const res = await fetch(`/api/endpoints/${id}/accept`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ custom_name: id })
-        });
-        if (res.ok) {
-            showAlert("success", `Host ${id} accepted successfully!`);
-            fetchStatus();
-        } else {
-            showAlert("danger", "Failed to accept host");
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Accept';
-            }
-        }
-    } catch (err) {
-        console.error(err);
-        showAlert("danger", "Network error while accepting endpoint");
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Accept';
-        }
-    }
-}
-
-function resetDeployModal() {
-    document.getElementById('deployForm').reset();
-}
-
-async function loadConfig(name) {
-    // If not on the deploy page, navigate there with config param
-    if (window.location.pathname !== '/deploy') {
-        window.location.href = `/deploy?config=${encodeURIComponent(name)}`;
-        return;
-    }
-
-    const conf = savedConfigs.find(c => c.name === name);
-    if (!conf) return;
-
-    document.getElementById('deployName').value = conf.name;
-    document.getElementById('deployModel').value = conf.model;
-    document.getElementById('deployServedModel').value = conf.served_model_name || '';
-
-    const engineEl = document.getElementById('deployEngine');
-    if (engineEl) engineEl.value = conf.engine || 'dynamo';
-
-    const dtype = conf.deployment_type || conf.mode || 'replicas';
-    if (dtype === 'tp') {
-        document.getElementById('typeTp').checked = true;
-    } else {
-        document.getElementById('typeReplicas').checked = true;
-    }
-
-    document.getElementById('deployMaxLen').value = conf.max_len || '';
-    document.getElementById('deployGpuUtil').value = conf.gpu_util || 0.9;
-    document.getElementById('deployExtraArgs').value = conf.extra_args || '';
-    // `image` is the contract field; `vllm_image` is what pre-Dynamo configs
-    // stored, so saved configs from either era round-trip.
-    const imgEl = document.getElementById('deployImage');
-    if (imgEl) imgEl.value = conf.image || conf.vllm_image || '';
-    const embedEl = document.getElementById('deployIsEmbedding');
-    if (embedEl) embedEl.checked = !!conf.is_embedding;
-    const reasonEl = document.getElementById('deployReasoningParser');
-    if (reasonEl) reasonEl.value = conf.reasoning_parser || '';
-    const toolEl = document.getElementById('deployToolCallParser');
-    if (toolEl) toolEl.value = conf.tool_call_parser || '';
-    if (typeof window.handleEngineChange === 'function') window.handleEngineChange();
-
-    if (gpus.length === 0) await fetchStatus();
-
-    const checkboxes = document.querySelectorAll('.gpu-checkbox');
-    checkboxes.forEach(cb => { cb.checked = false; });
-
-    if (typeof window.toggleDeployModeUI === 'function') window.toggleDeployModeUI();
-    if (typeof window.validateDeployGpus === 'function') window.validateDeployGpus();
-}
-
-function getFormData() {
-    const name = document.getElementById('deployName').value;
-    if (!name) { showAlert("warning", "Please enter a deployment name."); return null; }
-
-    const gpus = Array.from(document.querySelectorAll('.gpu-checkbox:checked')).map(cb => cb.value);
-
-    if (gpus.length === 0) {
-        showAlert("warning", "Please select at least one GPU.");
-        return null;
-    }
-
-    const isTp = document.getElementById('typeTp').checked;
-    if (isTp && ![1, 2, 4, 8].includes(gpus.length)) {
-        showAlert("warning", "Tensor Parallelism requires 1, 2, 4, or 8 GPUs.");
-        return null;
-    }
-
-    // POST /api/deploy body (docs/omniserve-ui-redesign.md, "API 계약").
-    return {
-        name: name,
-        deployment_type: isTp ? "tp" : "replicas",
-
-        model: document.getElementById('deployModel').value,
-        served_model_name: document.getElementById('deployServedModel').value.trim() || null,
-        engine: document.getElementById('deployEngine')?.value || 'dynamo',
-        gpus: gpus,
-        tp: isTp ? gpus.length : 1,
-        max_len: parseInt(document.getElementById('deployMaxLen').value) || null,
-        gpu_util: parseFloat(document.getElementById('deployGpuUtil').value) || 0.9,
-        extra_args: document.getElementById('deployExtraArgs').value.trim() || null,
-        image: document.getElementById('deployImage')?.value.trim() || null,
-        is_embedding: !!document.getElementById('deployIsEmbedding')?.checked,
-        // Empty = inferred from the model name by the worker.
-        reasoning_parser: document.getElementById('deployReasoningParser')?.value.trim() || null,
-        tool_call_parser: document.getElementById('deployToolCallParser')?.value.trim() || null
-    };
-}
-
-async function saveConfiguration() {
-    // We repurpose the deployment form data
-    const config = getFormData();
-    if (!config) return;
-
-    const name = config.name;
-
-    try {
-        const res = await fetch('/api/configs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name, config: config })
-        });
-        if (res.ok) {
-            showAlert("success", "Configuration saved!");
-            fetchStatus();
-        }
-    } catch (err) {
-        console.error(err);
-        showAlert("danger", "Failed to save configuration");
-    }
-}
-
-// Global scope attachment for the HTML button
-window.triggerSaveConfig = saveConfiguration;
-
-async function submitDeployment() {
-    const data = getFormData();
-    if (!data) return;
-
-    const modal = document.getElementById('deployModal');
-    const isModal = !!(modal && modal.classList.contains('show'));
-
-    // Disable every interactive element in scope
-    const scope = isModal ? modal : document.body;
-    const interactives = Array.from(scope.querySelectorAll('button, input, select, textarea, a.nav-link'));
-    const prevDisabled = interactives.map(el => el.disabled);
-    interactives.forEach(el => { el.disabled = true; });
-
-    // Overlay — prevents any interaction and gives clear feedback
-    const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center';
-    overlay.innerHTML = `
-        <div style="background:#fff;border-radius:.75rem;padding:2rem 2.5rem;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.25);min-width:220px">
-            <i class="fa-solid fa-spinner fa-spin" style="font-size:1.75rem;color:#2563eb"></i>
-            <div style="margin-top:.85rem;font-weight:600;color:#111">배포 중...</div>
-            <div style="margin-top:.3rem;font-size:.82rem;color:#6b7280">잠시만 기다려 주세요</div>
-        </div>`;
-    document.body.appendChild(overlay);
-
-    const cleanup = () => {
-        overlay.remove();
-        interactives.forEach((el, i) => { el.disabled = prevDisabled[i]; });
-    };
-
-    try {
-        const res = await fetch('/api/deploy', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-        });
-        if (res.ok) {
-            cleanup();
-            if (window.location.pathname === '/deploy') {
-                window.location.href = '/?deployed=1';
-            } else {
-                showAlert("success", "Deployment created successfully!");
-                bootstrap.Modal.getInstance(modal)?.hide();
-                fetchStatus();
-            }
-        } else {
-            const err = await res.json();
-            cleanup();
-            showAlert("danger", "Failed to deploy: " + (err.detail || res.statusText));
-        }
-    } catch (err) {
-        console.error(err);
-        cleanup();
-        showAlert("danger", "Network error while deploying");
-    }
-}
-
-function _fadeRow(row) {
-    if (row) { row.style.transition = 'opacity .2s'; row.style.opacity = '.3'; row.style.pointerEvents = 'none'; }
-}
-function _unfadeRow(row) {
-    if (row) { row.style.opacity = ''; row.style.pointerEvents = ''; }
-}
-
-window.stopDeployment = async function(id, btn) {
-    _stopping.add(id);
-    const row = btn.closest('tr');
-    _fadeRow(row);
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-    try {
-        await fetch(`/api/stop/${id}`, { method: 'POST' });
-    } catch(e) {
-        console.error(e);
-    } finally {
-        await fetchStatus();
-        _stopping.delete(id);
-    }
-};
-
-window.stopReplica = async function(deployId, globalGpuId, btn) {
-    const key = `${deployId}:${globalGpuId}`;
-    _stopping.add(key);
-    const row = btn.closest('tr');
-    _fadeRow(row);
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-    try {
-        await fetch(`/api/stop/${deployId}/gpu/${globalGpuId}`, { method: 'POST' });
-    } catch(e) {
-        console.error(e);
-    } finally {
-        await fetchStatus();
-        _stopping.delete(key);
-    }
-};
-
-window.stopEndpoint = async function(epKey, btn) {
-    const actions = _endpointActions.get(epKey) || [];
-    if (actions.length === 0) return;
-
-    // Register all keys in _stopping so polling re-renders keep the faded state
-    const keys = actions.map(({ dep, gpu, multi }) => multi ? `${dep.id}:${gpu}` : dep.id);
-    keys.forEach(k => _stopping.add(k));
-
-    document.querySelectorAll(`.ep-${epKey}`).forEach(r => _fadeRow(r));
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-
-    try {
-        await Promise.all(actions.map(({ dep, gpu, multi }) =>
-            multi
-                ? fetch(`/api/stop/${dep.id}/gpu/${gpu}`, { method: 'POST' })
-                : fetch(`/api/stop/${dep.id}`, { method: 'POST' })
-        ));
-    } catch(e) {
-        console.error(e);
-    } finally {
-        await fetchStatus();
-        keys.forEach(k => _stopping.delete(k));
-    }
-};
-
-window.viewLogs = function (deployId, containerName) {
-    const url = containerName ? `/logs/${deployId}?container=${encodeURIComponent(containerName)}` : `/logs/${deployId}`;
-    window.open(url, '_blank');
-}
-
-function exportConfigs() {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(savedConfigs, null, 2));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "omniserve_configs.json");
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
-}
-
-function showAlert(type, message) {
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
-    alertDiv.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    document.getElementById('alert-container').appendChild(alertDiv);
-    setTimeout(() => alertDiv.remove(), 5000);
-}
-
-async function deleteConfig(name) {
-    if (!confirm('Are you sure you want to delete config: ' + name + '?')) return;
-    try {
-        const res = await fetch(`/api/configs/${encodeURIComponent(name)}`, { method: 'DELETE' });
-        if (res.ok) {
-            showAlert('success', 'Config deleted');
-            fetchStatus();
-        } else {
-            showAlert('danger', 'Failed to delete config');
-        }
-    } catch (err) {
-        showAlert('danger', 'Error: ' + err.message);
-    }
-}
-
-async function resetEndpoint(workerId) {
-    if (!confirm('Are you sure you want to reset and remove this endpoint?')) return;
-    try {
-        const res = await fetch(`/api/endpoints/${encodeURIComponent(workerId)}`, { method: 'DELETE' });
-        if (res.ok) {
-            showAlert('success', 'Endpoint removed');
-            fetchStatus();
-        } else {
-            showAlert('danger', 'Failed to remove endpoint');
-        }
-    } catch (err) {
-        showAlert('danger', 'Error: ' + err.message);
-    }
-}
-
-async function renameEndpoint(workerId, currentName) {
-    const newName = prompt('Enter new name for this endpoint:', currentName);
-    if (!newName) return;
-    try {
-        const res = await fetch(`/api/endpoints/${workerId}/accept`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ custom_name: newName })
-        });
-        if (res.ok) {
-            showAlert('success', 'Endpoint renamed to ' + newName);
-            fetchStatus();
-        } else {
-            showAlert('danger', 'Failed to rename endpoint');
-        }
-    } catch (err) {
-        showAlert('danger', 'Error: ' + err.message);
-    }
-}
+// ── boot ────────────────────────────────────────────────────────────────────
+(async function boot() {
+  const page = document.body.dataset.page || 'overview';
+  const navKey = { host: 'hosts', logs: 'models' }[page] || page;
+  $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
+  const fn = pages[page] || pages.overview;
+  try { await fn(); }
+  catch (e) {
+    console.error(e);
+    view().insertAdjacentHTML('beforeend', `<div class="notice bad mt-16">This page failed to load: ${esc(e.message)}</div>`);
+  }
+  if (page === 'metrics') api.get('/api/frontend').then(updateSidebar).catch(() => updateSidebar(null));
+})();

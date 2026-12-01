@@ -140,7 +140,10 @@ class TestDeploymentPersistence:
             "reasoning_parser": "gpt_oss",
             "tool_call_parser": "harmony",
             "block_size": 64,
-            "tp": 1,
+            "tp": 4,
+            "dp": 2,
+            "expert_parallel": True,
+            "env": {"VLLM_USE_DEEP_GEMM": "0"},
         }
         assert set(config) == set(central_manager_module.DEPLOY_CONFIG_KEYS)
         central_manager.save_deployments([_dep(config=config, **config)])
@@ -228,3 +231,24 @@ class TestWorkerRegistry:
         assert central_manager.delete_worker("w") is True
         assert central_manager.get_workers() == {}
         assert central_manager.delete_worker("w") is False
+
+    def test_fresh_heartbeat_is_online(self, central_manager):
+        central_manager.register_worker("w", "10.0.0.7", 8085, [])
+        central_manager.register_worker("w", "10.0.0.7", 8085, [])  # UPDATE path stamps last_seen
+        w = central_manager.get_workers()["w"]
+        assert w["online"] is True
+        assert w["last_seen"].endswith("Z")
+
+    def test_stale_heartbeat_is_offline_and_refuses_deploys(self, central_manager, central_manager_module):
+        import asyncio
+        central_manager.register_worker("w", "10.0.0.7", 8085, [{"id": 0}])
+        central_manager.accept_worker("w", "w")
+        db = central_manager_module.db
+        conn = db.get_db()
+        conn.execute("UPDATE workers SET last_seen = '2026-01-01 00:00:00' WHERE worker_id = 'w'")
+        conn.commit()
+        conn.close()
+        assert central_manager.get_workers()["w"]["online"] is False
+        req = {"name": "m", "deployment_type": "replicas", "model": "m", "gpus": ["w-0"], "tp": 1}
+        with pytest.raises(Exception, match="heartbeat"):
+            asyncio.run(central_manager.deploy_model(req))

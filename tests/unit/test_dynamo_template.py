@@ -86,6 +86,59 @@ def flag_value(cmd: list, flag: str) -> str:
     return cmd[cmd.index(flag) + 1]
 
 
+class _Sibling:
+    def __init__(self, name, size):
+        self.rfilename, self.size = name, size
+
+
+class _FakeApi:
+    """Stands in for huggingface_hub: records model_info and downloads."""
+
+    def __init__(self, siblings=(), error=None):
+        self.siblings, self.error = list(siblings), error
+        self.info_calls, self.downloads = [], []
+
+    def module(self, cache_dir):
+        import types
+        hub = types.ModuleType("huggingface_hub")
+        api = self
+
+        class HfApi:
+            def model_info(self, model, revision=None, files_metadata=False):
+                api.info_calls.append((model, revision, files_metadata))
+                if api.error:
+                    raise api.error
+                return types.SimpleNamespace(siblings=api.siblings)
+
+        hub.HfApi = HfApi
+        hub.hf_hub_download = lambda model, f, revision=None: api.downloads.append((model, f, revision))
+        consts = types.ModuleType("huggingface_hub.constants")
+        consts.HF_HUB_CACHE = str(cache_dir)
+        return hub, consts
+
+
+def run_prelaunch(script, cmd, tmp_path, monkeypatch, api, ref=None):
+    """Run the entrypoint's -c script as the container would, minus the exec.
+    Returns the argv it would exec into."""
+    import sys
+    cache = tmp_path / "hub"
+    if ref:
+        model = flag_value(cmd, "--model")
+        refs = cache / ("models--" + model.replace("/", "--")) / "refs"
+        refs.mkdir(parents=True)
+        (refs / "main").write_text(ref + "\n")
+    if api is not None:
+        hub, consts = api.module(cache)
+        monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+        monkeypatch.setitem(sys.modules, "huggingface_hub.constants", consts)
+    execd = []
+    monkeypatch.setattr("os.execvp", lambda file, argv: execd.append(argv))
+    monkeypatch.setattr(sys, "argv", ["-c", *cmd])
+    exec(compile(script, "<prelaunch>", "exec"), {"__name__": "__main__"})
+    assert len(execd) == 1, "the script must exec exactly once"
+    return execd[0]
+
+
 # ---------------------------------------------------------------------------
 # container shape
 # ---------------------------------------------------------------------------
@@ -104,9 +157,13 @@ class TestComposeShape:
         assert svc["network_mode"] == "host"
         assert "ports" not in svc, "host networking must not publish ports"
 
-    def test_runs_the_dynamo_vllm_module_not_an_api_server(self, render):
+    def test_runs_the_dynamo_vllm_module_not_an_api_server(self, render, tmp_path, monkeypatch):
         _, doc = render()
-        assert service(doc)["entrypoint"] == ["python3", "-m", "dynamo.vllm"]
+        entry = service(doc)["entrypoint"]
+        assert entry[:2] == ["python3", "-c"] and len(entry) == 3
+        cmd = command(doc)
+        execd = run_prelaunch(entry[2], cmd, tmp_path, monkeypatch, api=None)
+        assert execd == ["python3", "-m", "dynamo.vllm", *cmd]
 
     def test_gpu_reservation_uses_the_requested_device_ids(self, render):
         _, doc = render(gpu_ids=["2", "3"])
@@ -128,6 +185,48 @@ class TestComposeShape:
 # ---------------------------------------------------------------------------
 # environment: discovery + the three derived listener ports
 # ---------------------------------------------------------------------------
+
+class TestPrelaunchModelFileSync:
+    """Every host must publish the same model card, or the frontend keeps the
+    first one and silently rejects the rest (they register but get no traffic).
+    The entrypoint therefore fills in the snapshot's top-level non-weight files
+    at the host's own revision before exec'ing dynamo.vllm."""
+
+    REV = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
+
+    def _run(self, render, tmp_path, monkeypatch, api, ref=REV, **overrides):
+        _, doc = render(**overrides)
+        cmd = command(doc)
+        execd = run_prelaunch(service(doc)["entrypoint"][2], cmd, tmp_path, monkeypatch, api, ref=ref)
+        assert execd == ["python3", "-m", "dynamo.vllm", *cmd]
+
+    def test_fetches_only_top_level_non_weight_files_at_the_cached_revision(self, render, tmp_path, monkeypatch):
+        api = _FakeApi([
+            _Sibling("config.json", 2_000), _Sibling("LICENSE", 11_000), _Sibling("USAGE_POLICY", 300),
+            _Sibling("model-00001-of-00014.safetensors", 4 << 30), _Sibling("original/config.json", 500),
+            _Sibling("pytorch_model.bin", 1 << 30), _Sibling("huge.tar", 200 << 20),
+        ])
+        self._run(render, tmp_path, monkeypatch, api)
+        assert api.info_calls == [("openai/gpt-oss-120b", self.REV, True)]
+        assert api.downloads == [("openai/gpt-oss-120b", f, self.REV) for f in ("config.json", "LICENSE", "USAGE_POLICY")]
+
+    def test_no_cached_revision_leaves_the_download_to_the_engine(self, render, tmp_path, monkeypatch):
+        api = _FakeApi([_Sibling("LICENSE", 1)])
+        self._run(render, tmp_path, monkeypatch, api, ref=None)
+        assert api.info_calls == [] and api.downloads == []
+
+    def test_hub_errors_never_block_the_launch(self, render, tmp_path, monkeypatch):
+        api = _FakeApi(error=OSError("offline"))
+        self._run(render, tmp_path, monkeypatch, api)
+        assert api.downloads == []
+
+    def test_local_model_paths_are_left_alone(self, render, tmp_path, monkeypatch):
+        local = tmp_path / "local-model"
+        local.mkdir()
+        api = _FakeApi([_Sibling("LICENSE", 1)])
+        self._run(render, tmp_path, monkeypatch, api, ref=None, model_name=str(local))
+        assert api.info_calls == []
+
 
 class TestEnvironment:
     def test_three_derived_ports(self, render):
@@ -287,3 +386,32 @@ class TestParserFlags:
         text, _ = render(reasoning_parser="gpt_oss", tool_call_parser="harmony")
         assert "- --reasoning-parser" not in text
         assert "- --tool-call-parser" not in text
+
+
+class TestParallelismAndEnv:
+    """One engine over several GPUs as dp x tp ranks (GLM-5.3: DP2 x TP4 + EP)."""
+
+    def test_single_rank_defaults_emit_no_dp_or_ep_flags(self, render):
+        _, doc = render()
+        cmd = command(doc)
+        assert "--data-parallel-size" not in cmd
+        assert "--enable-expert-parallel" not in cmd
+
+    def test_dp_and_ep_flags(self, render):
+        _, doc = render(tensor_parallel_size=4, data_parallel_size=2, expert_parallel=True,
+                        gpu_ids=[str(i) for i in range(8)])
+        cmd = command(doc)
+        assert flag_value(cmd, "--tensor-parallel-size") == "4"
+        assert flag_value(cmd, "--data-parallel-size") == "2"
+        assert "--enable-expert-parallel" in cmd
+
+    def test_extra_env_is_added_without_dropping_the_dynamo_env(self, render):
+        _, doc = render(extra_env={"VLLM_USE_DEEP_GEMM": "0", "VLLM_ENGINE_READY_TIMEOUT_S": "3600"})
+        env = env_map(doc)
+        assert env["VLLM_USE_DEEP_GEMM"] == "0"
+        assert env["VLLM_ENGINE_READY_TIMEOUT_S"] == "3600"
+        assert env["DYN_SYSTEM_PORT"] == str(SYSTEM_PORT)
+
+    def test_extra_env_values_with_spaces_and_quotes_survive(self, render):
+        _, doc = render(extra_env={"A": 'b "c" d'})
+        assert env_map(doc)["A"] == 'b "c" d'

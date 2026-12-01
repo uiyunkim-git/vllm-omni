@@ -329,12 +329,13 @@ class TestPrometheusStatsShape:
         assert out["per_worker"] == []
         assert out["active_workers"] == 0
 
-    async def test_legacy_vllm_node_is_addressed_over_https(self, central_main):
+    async def test_every_node_is_addressed_on_its_system_port(self, central_main):
+        """Dynamo is the only engine: even an old record that still says
+        engine="vllm" is read through the system port, never HTTPS +40000."""
         central_main.manager.deployments = [{**DEPLOYMENT, "engine": "vllm"}]
         out = await central_main.get_prometheus_stats(window=60)
         (row,) = out["per_worker"]
-        assert row["url"] == "https://10.0.0.7:61001"
-        assert row["engine"] == "vllm"
+        assert row["url"] == "http://10.0.0.7:31001"
 
 
 # ---------------------------------------------------------------------------
@@ -350,6 +351,53 @@ class TestInstancesEndpoint:
 
     async def test_empty_without_deployments(self, central_main):
         assert await central_main.get_instances() == []
+
+    async def test_fresh_scrape_is_marked_ok(self, central_main, fake_scrape):
+        (row,) = await central_main.get_instances()
+        assert row["metrics_status"] == "ok"
+        assert row["requests_total"] > 0
+
+    async def test_missed_scrape_keeps_last_good_numbers_flagged_stale(self, central_main, fake_scrape):
+        """A busy worker that misses the scrape timeout must not show zeros
+        (that read as "healthy but getting no traffic")."""
+        (good,) = await central_main.get_instances()
+        central_main._last_good_scrape[NODE_URL] = (time.time() - 30, central_main._latest_scrape["instances"][NODE_URL])
+        central_main._latest_scrape["instances"] = {}
+        (row,) = await central_main.get_instances()
+        assert row["metrics_status"] == "stale"
+        assert row["metrics_age_s"] >= 29
+        assert row["requests_total"] == good["requests_total"]
+        assert row["running"] == good["running"]
+
+    async def test_never_scraped_is_marked_missing(self, central_main, fake_scrape):
+        central_main._latest_scrape["instances"] = {}
+        central_main._last_good_scrape.clear()
+        (row,) = await central_main.get_instances()
+        assert row["metrics_status"] == "missing"
+        assert row["metrics_age_s"] is None
+
+    async def test_collect_remembers_and_prunes_last_good(self, central_main, central_dynamo, monkeypatch, instance_metrics_text):
+        central_main.manager.deployments = [DEPLOYMENT]
+        central_main._last_good_scrape["http://gone:1"] = (0.0, {})
+        summary = central_dynamo.instance_summary(central_dynamo.parse_prometheus(instance_metrics_text))
+
+        async def ok(client, url, timeout=20.0):
+            return summary
+
+        async def no_frontend(client):
+            raise RuntimeError("down")
+
+        monkeypatch.setattr(central_main.dynamo, "scrape_instance", ok)
+        monkeypatch.setattr(central_main.dynamo, "frontend_metrics", no_frontend)
+        await central_main._collect_metrics()
+        assert set(central_main._last_good_scrape) == {NODE_URL}
+
+        async def miss(client, url, timeout=20.0):
+            return None
+
+        monkeypatch.setattr(central_main.dynamo, "scrape_instance", miss)
+        await central_main._collect_metrics()
+        assert central_main._last_good_scrape[NODE_URL][1] is summary
 
 
 # ---------------------------------------------------------------------------
@@ -435,3 +483,20 @@ class TestRouterEraRemoved:
     def test_prometheus_parsing_lives_in_dynamo(self, central_main, central_dynamo):
         assert central_main.dynamo is central_dynamo
         assert hasattr(central_dynamo, "parse_prometheus")
+
+
+
+class TestNodePlacement:
+    def test_replica_node_name_carries_worker_and_gpu(self, central_main):
+        dep = {"gpus": ["hubble-worker-4"]}
+        node = {"name": "dynamo_2dbdd39b_hubble-worker_4"}
+        assert central_main._node_placement(dep, node) == ("hubble-worker", "4")
+
+    def test_multi_gpu_engine_reads_the_deployment_gpus(self, central_main):
+        dep = {"gpus": [f"neuron-worker-{i}" for i in range(8)]}
+        node = {"name": "dynamo_b408df9f"}
+        assert central_main._node_placement(dep, node) == ("neuron-worker", "0-7")
+
+    def test_non_contiguous_gpus(self, central_main):
+        dep = {"gpus": ["neuron-worker-0", "neuron-worker-2"]}
+        assert central_main._node_placement(dep, {"name": "dynamo_x"}) == ("neuron-worker", "0,2")

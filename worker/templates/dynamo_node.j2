@@ -37,13 +37,47 @@ services:
       - DYN_TCP_RPC_PORT={{ rpc_port }}
       - DYN_EVENT_PLANE_HOST={{ advertise_host }}
       - DYN_LOG={{ dyn_log | default('info') }}
+{% for key, value in (extra_env or {}).items() %}
+      - {{ (key ~ '=' ~ value) | tojson }}
+{% endfor %}
 {% if huggingface_token %}
       - HUGGING_FACE_HUB_TOKEN={{ huggingface_token }}
       - HF_TOKEN={{ huggingface_token }}
 {% endif %}
     volumes:
       - "{{ host_cache_dir }}:/root/.cache/huggingface"
-    entrypoint: ["python3", "-m", "dynamo.vllm"]
+{#
+  Before handing over to dynamo.vllm, make the cached snapshot's top-level
+  non-weight files (config, tokenizer, LICENSE, ...) match the repo at the
+  revision this host already has. Dynamo hashes every such file into the model
+  card, and the frontend keeps only the first card it saw per served name: a
+  host whose snapshot lacks e.g. LICENSE (because the engine pulled only what
+  it needed) registers fine but is rejected and never gets traffic. Weights and
+  the pinned revision are never touched; any failure (offline, gated, local
+  path) just skips the sync.
+#}
+{% set prelaunch -%}
+import os, sys
+args = sys.argv[1:]
+try:
+    model = args[args.index("--model") + 1]
+    if not os.path.isdir(model):
+        from huggingface_hub import HfApi, hf_hub_download
+        from huggingface_hub.constants import HF_HUB_CACHE
+        ref = os.path.join(HF_HUB_CACHE, "models--" + model.replace("/", "--"), "refs", "main")
+        if os.path.exists(ref):
+            rev = open(ref).read().strip()
+            weights = (".safetensors", ".bin", ".pt", ".pth", ".gguf", ".h5", ".msgpack", ".onnx", ".ckpt", ".pkl", ".npz")
+            for s in HfApi().model_info(model, revision=rev, files_metadata=True).siblings:
+                f = s.rfilename
+                if "/" in f or f.endswith(weights) or (s.size or 0) > (100 << 20):
+                    continue
+                hf_hub_download(model, f, revision=rev)
+except Exception as e:
+    print(f"[prelaunch] model file sync skipped: {type(e).__name__}: {e}", flush=True)
+os.execvp("python3", ["python3", "-m", "dynamo.vllm", *args])
+{%- endset %}
+    entrypoint: ["python3", "-c", {{ prelaunch | tojson }}]
     command:
       - --model
       - "{{ model_name }}"
@@ -62,6 +96,13 @@ services:
 {% if tensor_parallel_size > 1 %}
       - --tensor-parallel-size
       - "{{ tensor_parallel_size }}"
+{% endif %}
+{% if data_parallel_size and data_parallel_size > 1 %}
+      - --data-parallel-size
+      - "{{ data_parallel_size }}"
+{% endif %}
+{% if expert_parallel %}
+      - --enable-expert-parallel
 {% endif %}
 {% if max_model_len %}
       - --max-model-len

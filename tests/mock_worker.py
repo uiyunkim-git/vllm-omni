@@ -44,7 +44,7 @@ import json
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -84,6 +84,9 @@ class WorkerDeployRequest(BaseModel):
     reasoning_parser: Optional[str] = None
     tool_call_parser: Optional[str] = None
     block_size: Optional[int] = 64
+    dp: int = 1
+    expert_parallel: bool = False
+    env: Optional[Dict[str, str]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +240,7 @@ def create_app(worker_id: str = "mock-worker", port_start: int = PORT_START) -> 
             if cfg["fail_deploy"]:
                 raise HTTPException(status_code=500, detail="mock deploy failure")
             engine = body.get("engine") or "dynamo"
-            if engine not in ("dynamo", "vllm"):
+            if engine != "dynamo":
                 raise HTTPException(status_code=500, detail=f"Unsupported engine {engine!r}")
 
             base = _alloc_base_port()

@@ -49,7 +49,7 @@ HOST_PORT_OFFSET = 40000
 # Dynamo data plane (engine == "dynamo"): worker image and the etcd the frontend uses
 # for discovery. Central normally passes both explicitly in the deploy request.
 DEFAULT_ENGINE = os.environ.get("DEFAULT_ENGINE", "dynamo")
-DYNAMO_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.4.2")
+DYNAMO_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2")
 DYNAMO_ETCD_ENDPOINTS = os.environ.get("DYNAMO_ETCD_ENDPOINTS", "http://143.248.74.105:2379")
 # Dynamo parses DYN_SYSTEM_PORT as i16 (max 32767), so the health/metrics port cannot use
 # the +40000 slot the vLLM API uses. Keep every dynamo port derived from the allocated
@@ -147,25 +147,51 @@ class WorkerManager:
     GPU_PROBE_MAX = 16
     GPU_PROBE_GIVE_UP = 4      # consecutive misses that mean we are past the last device
 
+    # Same columns as GPU_QUERY, read through NVML. nvidia-smi inside a container
+    # is bind-mounted from the HOST by the NVIDIA container toolkit, so a host
+    # whose driver was installed without the utils package (neuron, 595 open
+    # kernel module) has none, and every query fails with "executable file not
+    # found" — the node then reported zero GPUs and vanished from the
+    # dashboard. libnvidia-ml.so is always mounted (CUDA needs the driver), and
+    # the vLLM image ships pynvml, so NVML answers where nvidia-smi cannot.
+    NVML_QUERY = (
+        "import pynvml as n\n"
+        "n.nvmlInit()\n"
+        "for i in range(n.nvmlDeviceGetCount()):\n"
+        "    h = n.nvmlDeviceGetHandleByIndex(i)\n"
+        "    m = n.nvmlDeviceGetMemoryInfo(h)\n"
+        "    name = n.nvmlDeviceGetName(h)\n"
+        "    name = name.decode() if isinstance(name, bytes) else name\n"
+        "    idx = n.nvmlDeviceGetIndex(h)\n"
+        "    print(f'{idx}, {name}, {m.total >> 20}, {m.used >> 20}, {m.free >> 20}, '\n"
+        "          f'{n.nvmlDeviceGetUtilizationRates(h).gpu}')\n"
+    )
+    GPU_PROBE_IMAGE = 'vllm/vllm-openai:latest'
+
     def _query_gpus(self, device: Optional[int] = None, timeout: int = 60) -> Optional[list]:
         """Ask nvidia-smi about one device, or all of them when `device` is None.
 
-        Returns the parsed rows, or None when the query itself failed — the
-        caller needs that distinction to tell "no GPUs here" from "ask again
-        differently".
+        Falls back to NVML when the host provides no nvidia-smi. Returns the
+        parsed rows, or None when the query itself failed — the caller needs
+        that distinction to tell "no GPUs here" from "ask again differently".
         """
         spec = 'all' if device is None else f'device={device}'
+        base = ['docker', 'run', '--rm', '--gpus', spec]
         try:
             result = subprocess.run(
-                ['docker', 'run', '--rm', '--gpus', spec, '--entrypoint', 'nvidia-smi',
-                 'vllm/vllm-openai:latest'] + self.GPU_QUERY,
+                base + ['--entrypoint', 'nvidia-smi', self.GPU_PROBE_IMAGE] + self.GPU_QUERY,
                 capture_output=True, text=True, timeout=timeout
             )
+            if result.returncode != 0 and 'nvidia-smi' in result.stderr and 'not found' in result.stderr:
+                result = subprocess.run(
+                    base + ['--entrypoint', 'python3', self.GPU_PROBE_IMAGE, '-c', self.NVML_QUERY],
+                    capture_output=True, text=True, timeout=timeout
+                )
         except Exception as e:
-            logger.error(f"nvidia-smi query ({spec}) raised: {e}")
+            logger.error(f"GPU query ({spec}) raised: {e}")
             return None
         if result.returncode != 0:
-            logger.warning(f"nvidia-smi query ({spec}) failed: {result.stderr.strip()[:200]}")
+            logger.warning(f"GPU query ({spec}) failed: {result.stderr.strip()[:200]}")
             return None
         gpus = []
         for line in result.stdout.strip().split('\n'):
@@ -191,6 +217,10 @@ class WorkerManager:
         for i in range(self.GPU_PROBE_MAX):
             rows = self._query_gpus(i, timeout=20)
             if rows:
+                # A single-device container enumerates its one GPU as index 0
+                # under NVML; the host index is the one we asked for.
+                for row in rows:
+                    row["id"] = i
                 found.extend(rows)
                 misses = 0
             else:
@@ -384,11 +414,10 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
         replica_id = req["replica_id"]
 
         engine = req.get("engine", DEFAULT_ENGINE)
-        if engine not in ("dynamo", "vllm"):
-            raise Exception(f"Unsupported engine {engine!r} (use 'dynamo', or 'vllm' for a legacy direct endpoint)")
+        if engine != "dynamo":
+            raise Exception(f"Unsupported engine {engine!r}: only 'dynamo' is supported")
         # Check that the requested image exists locally before doing anything else
-        default_image = DYNAMO_IMAGE if engine == "dynamo" else "vllm/vllm-openai:latest"
-        requested_image = req.get("vllm_image") or default_image
+        requested_image = req.get("vllm_image") or DYNAMO_IMAGE
         check = subprocess.run(
             ["docker", "image", "inspect", requested_image],
             capture_output=True
@@ -448,20 +477,6 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
             
         os.makedirs(dep_dir, exist_ok=True)
                 
-        # Self-signed cert for the legacy vLLM endpoint only — a dynamo worker
-        # exposes no HTTPS server (the frontend owns ingress).
-        if engine == "vllm":
-            try:
-                subprocess.run([
-                    "openssl", "req", "-x509", "-newkey", "rsa:4096",
-                    "-keyout", os.path.join(dep_dir, "vllm.key"),
-                    "-out", os.path.join(dep_dir, "vllm.crt"),
-                    "-days", "365", "-nodes", "-subj", "/CN=vllm_secure",
-                ], check=True, capture_output=True)
-                logger.info("Generated self-signed certificate for the legacy vLLM endpoint.")
-            except Exception as e:
-                logger.error(f"Failed to generate SSL certs: {e}")
-
         compose_path = os.path.join(dep_dir, "docker-compose.yml")
 
         def _write_compose(port):
@@ -497,6 +512,9 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
                 tool_call_parser=req.get("tool_call_parser"),
                 block_size=req.get("block_size") or 64,
                 is_embedding=bool(req.get("is_embedding")),
+                data_parallel_size=int(req.get("dp") or 1),
+                expert_parallel=bool(req.get("expert_parallel")),
+                extra_env=req.get("env") or {},
             )
             with open(compose_path, "w") as f:
                 f.write(content)
@@ -777,7 +795,11 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
                 parts = entry.name[len('models--'):].split('--', 1)
                 repo_id = '/'.join(parts) if len(parts) == 2 else parts[0]
                 try:
-                    result = subprocess.run(['du', '-sh', entry.path], capture_output=True, text=True, timeout=10)
+                    # -L: newer huggingface_hub stores finished files in a shared
+                    # content-addressed store (hub/blobs/) and leaves only symlinks
+                    # in the model folder, so a plain du reported a 250 GB model
+                    # as 17M. du still counts each inode once.
+                    result = subprocess.run(['du', '-shL', entry.path], capture_output=True, text=True, timeout=20)
                     size = result.stdout.split('\t')[0] if result.returncode == 0 else '?'
                 except Exception:
                     size = '?'
@@ -819,8 +841,9 @@ model_id = os.environ['MODEL_ID']
 token = os.environ.get('HF_TOKEN') or None
 force = os.environ.get('FORCE_DOWNLOAD') == '1'
 
+repo_dir = os.path.join(HF_HUB_CACHE, 'models--' + model_id.replace('/', '--'))
+
 def local_commit():
-    repo_dir = os.path.join(HF_HUB_CACHE, 'models--' + model_id.replace('/', '--'))
     ref = os.path.join(repo_dir, 'refs', 'main')
     if os.path.exists(ref):
         with open(ref) as f:
@@ -831,6 +854,7 @@ api = HfApi(token=token)
 print(f'Checking {model_id}...', flush=True)
 try:
     remote_sha = api.model_info(model_id).sha
+    files = list(api.list_repo_files(model_id, revision=remote_sha))
 except Exception as e:
     print(f'[✗] Failed to fetch model info: {e}', flush=True)
     sys.exit(1)
@@ -839,18 +863,21 @@ before = local_commit()
 if force:
     print(f'Force redownload requested. Remote revision: {remote_sha[:12]}', flush=True)
 elif before == remote_sha:
-    print(f'[✓] Already up to date (revision {remote_sha[:12]}). Nothing to download.', flush=True)
-    sys.exit(0)
+    # The ref alone is not proof of a complete snapshot: an engine that pulled
+    # the model itself fetches only weights and configs. Dynamo hashes every
+    # top-level non-weight file into the model card, so a host missing e.g.
+    # LICENSE gets a different checksum and the frontend rejects its workers.
+    snapshot = os.path.join(repo_dir, 'snapshots', remote_sha)
+    missing = [f for f in files if not os.path.exists(os.path.join(snapshot, f))]
+    if not missing:
+        print(f'[✓] Already up to date (revision {remote_sha[:12]}). Nothing to download.', flush=True)
+        sys.exit(0)
+    print(f'Revision {remote_sha[:12]} is cached but {len(missing)} file(s) are missing; fetching them.', flush=True)
+    files = missing
 elif before:
     print(f'Update available: {before[:12]} -> {remote_sha[:12]}', flush=True)
 else:
     print(f'Not cached yet. Downloading revision {remote_sha[:12]}...', flush=True)
-
-try:
-    files = list(api.list_repo_files(model_id))
-except Exception as e:
-    print(f'[✗] Failed to list files: {e}', flush=True)
-    sys.exit(1)
 
 print(f'{len(files)} files', flush=True)
 for i, fname in enumerate(files, 1):
@@ -943,12 +970,13 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
             name = parts[0] if parts else ''
             size = parts[1] if len(parts) > 1 else ''
             created = parts[2] if len(parts) > 2 else ''
-            # Engine images only: the Dynamo runtime (data plane) and vLLM
-            # (legacy direct endpoints). Everything else on the host is noise.
+            # The Dynamo runtime runs every engine. Plain vllm/ images are still
+            # listed because the agent uses vllm/vllm-openai:latest as a utility
+            # image (GPU probe, weight downloads). Everything else is noise.
             if name.startswith('vllm/') or 'ai-dynamo/' in name:
                 images.append({
                     'name': name, 'size': size, 'created': created,
-                    'engine': 'dynamo' if 'ai-dynamo/' in name else 'vllm',
+                    'engine': 'dynamo' if 'ai-dynamo/' in name else 'utility',
                 })
         return images
 

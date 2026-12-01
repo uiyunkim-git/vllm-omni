@@ -78,7 +78,10 @@ services:
   # THIS host could reach — remote workers (heart3) failed with "Failed to create
   # response stream: Connection timed out" while local ones worked.
   dynamo_frontend:
-    image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.4.2
+    # 1.6.2 (vLLM 0.31) since 2026-11-17, for GLM-5.3 / MiniMax-M3 workers. It
+    # serves the older 1.4.2 workers unchanged (verified against gpt-oss), so
+    # workers move to 1.6.2 only when they are redeployed.
+    image: ${DYNAMO_IMAGE:-nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2}
     container_name: vllm_omni_dynamo_frontend
     restart: unless-stopped
     depends_on:
@@ -96,7 +99,7 @@ services:
       #
       # Response-stream listener host is auto-detected from the host netns (this
       # container runs with network_mode: host, so it picks a real host IP).
-      # Do NOT pin DYN_TCP_RESPONSE_STREAM_HOST to an IP literal: 1.4.2 then fails
+      # Do NOT pin DYN_TCP_RESPONSE_STREAM_HOST to an IP literal: 1.4.2 failed
       # model registration with "Interface not found: <ip>".
       - DYN_TCP_RESPONSE_STREAM_PORT=${DYNAMO_FRONTEND_RESP_PORT:-11436}
       - DYN_LOG=${DYNAMO_LOG:-info}
@@ -107,6 +110,40 @@ services:
       --router-mode ${DYNAMO_ROUTER_MODE:-least-loaded}
       --kv-cache-block-size ${DYNAMO_KV_BLOCK_SIZE:-64}
       --migration-limit ${DYNAMO_MIGRATION_LIMIT:-3}
+
+  # Anthropic Messages API (/v1/messages) for Claude Code. A second frontend on
+  # the same etcd, so it shares the workers; the gateway sends /v1/messages here.
+  # Kept separate from the OpenAI frontend above so the Anthropic endpoint cannot
+  # affect the OpenAI clients. --strip-anthropic-preamble drops Claude Code's
+  # per-request billing header, which otherwise changes the prompt prefix and
+  # defeats the prefix cache.
+  #
+  # Stock image: the local 1.4.2 patch (dynamo-frontend/anthropic-effort.patch,
+  # Claude Code effort -> DeepSeek V4 "Think Max") only matters for DeepSeek V4,
+  # which is not deployed. Re-port it onto 1.6.2 before bringing DeepSeek back.
+  dynamo_frontend_anthropic:
+    image: ${DYNAMO_IMAGE:-nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2}
+    container_name: vllm_omni_dynamo_frontend_anthropic
+    restart: unless-stopped
+    depends_on:
+      - etcd
+    network_mode: host
+    user: "0:0"
+    environment:
+      - HOME=/root
+      - DYN_DISCOVERY_BACKEND=etcd
+      - ETCD_ENDPOINTS=${DYNAMO_ETCD_ENDPOINTS:-http://127.0.0.1:2379}
+      - DYN_TCP_RESPONSE_STREAM_PORT=${DYNAMO_ANTHROPIC_RESP_PORT:-11438}
+      - DYN_LOG=${DYNAMO_LOG:-info}
+    command: >
+      python3 -m dynamo.frontend
+      --http-port ${DYNAMO_ANTHROPIC_PORT:-11435}
+      --namespace-prefix ${DYNAMO_NAMESPACE:-dynamo}
+      --router-mode ${DYNAMO_ROUTER_MODE:-least-loaded}
+      --kv-cache-block-size ${DYNAMO_KV_BLOCK_SIZE:-64}
+      --migration-limit ${DYNAMO_MIGRATION_LIMIT:-3}
+      --enable-anthropic-api
+      --strip-anthropic-preamble
 
   # ── Single entry point ───────────────────────────────────────────────────
   # One host:port (and, with GATEWAY_SITE, one domain) serving BOTH the

@@ -140,11 +140,6 @@ def _deploy_req(deploy_id="dep1", replica_id="dep1_w1_0", **overrides):
     return req
 
 
-def _legacy_req(**overrides):
-    return _deploy_req(engine="vllm", model="org/test-model",
-                       served_model_name="test-model", **overrides)
-
-
 def _load_state(wm, tmp_path):
     with open(tmp_path / "local_deployments.json") as f:
         return json.load(f)
@@ -173,9 +168,11 @@ class TestEngineSelection:
         dep = mgr.deploy_model(_deploy_req())
         assert dep["nodes"][0]["name"] == "dynamo_dep1_w1_0"
         doc = _compose_doc(tmp_path)
-        assert doc["services"]["dynamo_dep1_w1_0"]["entrypoint"] == [
-            "python3", "-m", "dynamo.vllm"
-        ]
+        # A short -c prelaunch (model file sync, see dynamo_node.j2) that
+        # always execs into the dynamo.vllm module.
+        entry = doc["services"]["dynamo_dep1_w1_0"]["entrypoint"]
+        assert entry[:2] == ["python3", "-c"]
+        assert 'os.execvp("python3", ["python3", "-m", "dynamo.vllm", *args])' in entry[2]
 
     def test_default_image_is_the_dynamo_runtime(self, make_manager, worker_manager_module):
         mgr, fake, wm = make_manager()
@@ -183,14 +180,7 @@ class TestEngineSelection:
         (inspect,) = fake.ran("docker", "image", "inspect")
         assert inspect[-1] == worker_manager_module.DYNAMO_IMAGE
 
-    def test_legacy_vllm_engine_still_supported(self, make_manager, tmp_path):
-        mgr, fake, wm = make_manager()
-        dep = mgr.deploy_model(_legacy_req())
-        assert dep["nodes"][0]["name"] == "vllm_dep1_w1_0"
-        (inspect,) = fake.ran("docker", "image", "inspect")
-        assert inspect[-1] == "vllm/vllm-openai:latest"
-
-    @pytest.mark.parametrize("engine", ["ollama", "sglang", "", "DYNAMO"])
+    @pytest.mark.parametrize("engine", ["vllm", "ollama", "sglang", "", "DYNAMO"])
     def test_unknown_engine_rejected_before_any_side_effect(
         self, make_manager, tmp_path, engine
     ):
@@ -202,22 +192,15 @@ class TestEngineSelection:
 
 
 # ---------------------------------------------------------------------------
-# TLS: legacy engine only
+# No TLS material: the frontend owns ingress
 # ---------------------------------------------------------------------------
 
-class TestTlsCertificates:
-    def test_dynamo_deploy_generates_no_certs(self, make_manager, tmp_path):
+class TestNoTlsCertificates:
+    def test_deploy_generates_no_certs(self, make_manager, tmp_path):
         mgr, fake, wm = make_manager()
         mgr.deploy_model(_deploy_req())
         assert fake.ran("openssl") == []
         assert not (tmp_path / "run_dep1_w1_0" / "vllm.key").exists()
-
-    def test_legacy_vllm_deploy_generates_certs(self, make_manager, tmp_path):
-        mgr, fake, wm = make_manager()
-        mgr.deploy_model(_legacy_req())
-        (openssl,) = fake.ran("openssl")
-        assert "-keyout" in openssl and "-out" in openssl
-        assert openssl[openssl.index("-keyout") + 1].endswith("vllm.key")
 
 
 # ---------------------------------------------------------------------------
@@ -247,7 +230,6 @@ class TestDynamoPortDerivation:
         assert wmod.DYNAMO_RPC_PORT_OFFSET == central_dynamo.RPC_PORT_OFFSET
         assert wmod.DYNAMO_RESP_PORT_OFFSET == central_dynamo.RESP_PORT_OFFSET
         assert wmod.DYNAMO_KV_PORT_OFFSET == central_dynamo.KV_PORT_OFFSET
-        assert wmod.HOST_PORT_OFFSET == central_dynamo.VLLM_API_PORT_OFFSET
 
     def test_firewall_opened_for_all_four_ports(
         self, make_manager, tmp_path, worker_manager_module
@@ -263,12 +245,6 @@ class TestDynamoPortDerivation:
             for off in (wmod.DYNAMO_SYSTEM_PORT_OFFSET, wmod.DYNAMO_RPC_PORT_OFFSET,
                         wmod.DYNAMO_RESP_PORT_OFFSET, wmod.DYNAMO_KV_PORT_OFFSET)
         )
-
-    def test_legacy_deploy_opens_no_firewall_rules(self, make_manager, tmp_path):
-        """Docker publishes the vLLM port itself (FORWARD chain)."""
-        mgr, fake, wm = make_manager()
-        mgr.deploy_model(_legacy_req())
-        assert fake.firewall_ports() == []
 
     def test_advertise_host_falls_back_to_worker_host_env(
         self, make_manager, tmp_path, monkeypatch
@@ -602,7 +578,7 @@ class TestImageListing:
             "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.4.2",
             "vllm/vllm-openai:latest",
         ]
-        assert [i["engine"] for i in images] == ["dynamo", "vllm"]
+        assert [i["engine"] for i in images] == ["dynamo", "utility"]
 
 
 # ── Reconcile: bring back engine containers that died and stayed dead ────────

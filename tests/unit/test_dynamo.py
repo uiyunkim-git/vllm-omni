@@ -75,6 +75,10 @@ class TestInferParsers:
             ("google/gemma4-27b", ("gemma4", "gemma4")),
             ("Qwen/Qwen3-32B", ("qwen3", "hermes")),
             ("deepseek-ai/deepseek-v4", ("deepseek_v4", "deepseek_v4")),
+            ("zai-org/GLM-5.3-Flash", ("glm47", "glm47")),
+            ("dealignai/GLM-5.3-Flash-UNCENSORED-FP8", ("glm47", "glm47")),
+            ("zai-org/GLM-4.7-FP8", ("glm47", "glm47")),
+            ("MiniMaxAI/MiniMax-M3.1-Flash", ("minimax_m3", "minimax_m3")),
             ("meta-llama/Llama-3.1-8B-Instruct", (None, None)),
             ("", (None, None)),
             (None, (None, None)),
@@ -98,22 +102,16 @@ class TestNodeAddressing:
         assert central_dynamo.node_url(dep, NODE) == "http://10.0.0.7:31001"
 
     def test_engine_defaults_to_dynamo(self, central_dynamo):
-        assert central_dynamo.is_dynamo({}) is True
-        assert central_dynamo.is_dynamo(None) is True
+        assert central_dynamo.DEFAULT_ENGINE == "dynamo"
+        assert central_dynamo.ENGINES == ("dynamo",)
         assert central_dynamo.node_url({}, NODE) == "http://10.0.0.7:31001"
-
-    def test_legacy_vllm_engine_uses_api_port_over_https(self, central_dynamo):
-        dep = {"engine": "vllm"}
-        assert central_dynamo.is_dynamo(dep) is False
-        assert central_dynamo.node_api_port(dep, NODE) == 61001
-        assert central_dynamo.node_url(dep, NODE) == "https://10.0.0.7:61001"
 
     def test_offsets_match_the_documented_port_scheme(self, central_dynamo):
         assert central_dynamo.SYSTEM_PORT_OFFSET == 10000
         assert central_dynamo.RPC_PORT_OFFSET == 12000
         assert central_dynamo.RESP_PORT_OFFSET == 42000
         assert central_dynamo.KV_PORT_OFFSET == 44000
-        assert central_dynamo.VLLM_API_PORT_OFFSET == 40000
+        assert not hasattr(central_dynamo, "VLLM_API_PORT_OFFSET")
 
     def test_system_port_stays_below_the_i16_limit(self, central_dynamo):
         """Dynamo parses DYN_SYSTEM_PORT as i16, so base+10000 must fit in
@@ -276,6 +274,25 @@ class TestInstanceSummary:
             "dynamo_component_gpu_cache_usage_percent 37.5\n"
         )
         assert central_dynamo.instance_summary(raw)["kv_cache_usage_pct"] == 37.5
+
+    def test_kv_usage_reads_the_current_vllm_name(self, central_dynamo):
+        """vLLM renamed gpu_cache_usage_perc -> kv_cache_usage_perc; the
+        workers in production export only the new name."""
+        raw = central_dynamo.parse_prometheus(
+            'vllm:kv_cache_usage_perc{engine="0"} 0.25\n'
+        )
+        assert central_dynamo.instance_summary(raw)["kv_cache_usage_pct"] == 25.0
+
+    def test_kv_usage_is_averaged_over_dp_ranks(self, central_dynamo):
+        raw = central_dynamo.parse_prometheus(
+            'vllm:kv_cache_usage_perc{engine="0"} 0.2\n'
+            'vllm:kv_cache_usage_perc{engine="1"} 0.4\n'
+            'vllm:num_requests_running{engine="0"} 3\n'
+            'vllm:num_requests_running{engine="1"} 5\n'
+        )
+        out = central_dynamo.instance_summary(raw)
+        assert out["kv_cache_usage_pct"] == 30.0
+        assert out["running"] == 8
 
     def test_empty_scrape_is_all_zeroes(self, central_dynamo):
         out = central_dynamo.instance_summary({})

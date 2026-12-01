@@ -33,6 +33,35 @@
 		format console
 	}
 
+	# ── Anthropic Messages API ──────────────────────────────────────────────
+	# Claude Code speaks the Anthropic protocol. The main frontend (:11434) is
+	# OpenAI-only, so these requests go to dynamo_frontend_anthropic (:11435,
+	# --enable-anthropic-api), which shares the same workers. It returns DeepSeek
+	# reasoning as thinking blocks and maps Claude Code's effort onto DeepSeek V4's
+	# Think Max (dynamo-frontend/anthropic-effort.patch). This block MUST precede
+	# the /v1/* block below, or the general rule swallows /v1/messages.
+	@anthropic path /v1/messages /v1/messages/*
+	handle @anthropic {
+		# Claude Code sends the key as Authorization: Bearer when ANTHROPIC_AUTH_TOKEN
+		# is set and as x-api-key when ANTHROPIC_API_KEY is, and which one wins
+		# depends on the client build. Accept either so the caller does not have to
+		# guess; both matchers must fail for the request to be rejected.
+		@noauth {
+			not header Authorization "Bearer {$OMNI_API_KEY}"
+			not header X-Api-Key "{$OMNI_API_KEY}"
+		}
+		respond @noauth `{"type":"error","error":{"type":"authentication_error","message":"invalid api key"}}` 401 {
+			close
+		}
+		reverse_proxy {$CC_PROXY_ADDR:127.0.0.1:11435} {
+			transport http {
+				read_timeout 30m
+				write_timeout 30m
+				dial_timeout 10s
+			}
+		}
+	}
+
 	# ── Inference API ───────────────────────────────────────────────────────
 	@api path /v1/*
 	handle @api {

@@ -26,36 +26,32 @@ FRONTEND_URL = os.environ.get("DYNAMO_FRONTEND_URL", "http://143.248.74.105:1143
 ETCD_ENDPOINT = os.environ.get("DYNAMO_ETCD_ENDPOINTS", "http://143.248.74.105:2379").split(",")[0].rstrip("/")
 NAMESPACE_PREFIX = os.environ.get("DYNAMO_NAMESPACE", "dynamo")
 KV_BLOCK_SIZE = int(os.environ.get("DYNAMO_KV_BLOCK_SIZE", "64"))
-ENGINE_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.4.2")
+ENGINE_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2")
 
 # Port scheme. A deployment node stores one base `port`; every listener is
 # derived from it. MUST match worker/manager.py.
-#   dynamo: system(health/metrics) +10000, request-plane +12000,
-#           response-stream +42000, kv-events +44000
-#   vllm (legacy, direct endpoint): OpenAI API +40000 over HTTPS
+#   system (health/metrics) +10000, request-plane +12000,
+#   response-stream +42000, kv-events +44000
 SYSTEM_PORT_OFFSET = 10000
 RPC_PORT_OFFSET = 12000
 RESP_PORT_OFFSET = 42000
 KV_PORT_OFFSET = 44000
-VLLM_API_PORT_OFFSET = 40000
 
+# Dynamo is the only engine (since 2026-11-17). The legacy direct `vllm serve`
+# engine with its own HTTPS endpoint was removed; "engine" stays in the API and
+# the database so old records still read, but only "dynamo" is accepted.
 DEFAULT_ENGINE = "dynamo"
-
-
-def is_dynamo(dep: dict) -> bool:
-    return (dep or {}).get("engine", DEFAULT_ENGINE) == "dynamo"
+ENGINES = ("dynamo",)
 
 
 def node_url(dep: dict, node: dict) -> str:
-    """The URL central uses as this node's identity and metrics source."""
-    if is_dynamo(dep):
-        return f"http://{node['host']}:{node['port'] + SYSTEM_PORT_OFFSET}"
-    return f"https://{node['host']}:{node['port'] + VLLM_API_PORT_OFFSET}"
+    """The URL central uses as this node's identity, health and metrics source
+    (the instance's Dynamo system port)."""
+    return f"http://{node['host']}:{node['port'] + SYSTEM_PORT_OFFSET}"
 
 
 def node_api_port(dep: dict, node: dict) -> int:
-    off = SYSTEM_PORT_OFFSET if is_dynamo(dep) else VLLM_API_PORT_OFFSET
-    return node["port"] + off
+    return node["port"] + SYSTEM_PORT_OFFSET
 
 
 def namespace_for(served_model_name: str) -> str:
@@ -87,6 +83,11 @@ def infer_parsers(model: str) -> tuple:
         return "qwen3", "hermes"
     if "deepseek-v4" in m:
         return "deepseek_v4", "deepseek_v4"
+    # GLM-4.7 and GLM-5.x share the glm47 chat format (needs Dynamo >= 1.6).
+    if "glm-5" in m or "glm-4.7" in m:
+        return "glm47", "glm47"
+    if "minimax-m3" in m:
+        return "minimax_m3", "minimax_m3"
     return None, None
 
 
@@ -231,9 +232,18 @@ def instance_summary(raw: Dict[str, list]) -> dict:
     """
     running = _sum(raw, "vllm:num_requests_running")
     waiting = _sum(raw, "vllm:num_requests_waiting")
-    kv = _sum(raw, "vllm:gpu_cache_usage_perc")
-    if not raw.get("vllm:gpu_cache_usage_perc"):
-        kv = _sum(raw, "dynamo_component_gpu_cache_usage_percent") / 100.0
+    # KV usage is a 0..1 fraction per engine (one series per DP rank), so it is
+    # averaged, not summed. vLLM renamed gpu_cache_usage_perc to
+    # kv_cache_usage_perc (both 1.4.2 and 1.6.2 workers export only the new
+    # name), which left the dashboard at 0% while reading the old one.
+    kv = 0.0
+    for name, scale in (("vllm:kv_cache_usage_perc", 1.0),
+                        ("vllm:gpu_cache_usage_perc", 1.0),
+                        ("dynamo_component_gpu_cache_usage_percent", 0.01)):
+        series = raw.get(name) or []
+        if series:
+            kv = sum(e["value"] for e in series) / len(series) * scale
+            break
     return {
         "requests_total": int(_sum(raw, "dynamo_component_requests_total", **_GEN)),
         "errors_total": int(_sum(raw, "dynamo_component_errors_total", **_GEN)),
@@ -247,7 +257,9 @@ def instance_summary(raw: Dict[str, list]) -> dict:
     }
 
 
-async def scrape_instance(client: httpx.AsyncClient, url: str, timeout: float = 3.0) -> Optional[dict]:
+# Generous: a worker with ~300 requests in flight took 4-11s to render /metrics
+# (2026-11-24, neuron); a miss leaves its dashboard row stale.
+async def scrape_instance(client: httpx.AsyncClient, url: str, timeout: float = 20.0) -> Optional[dict]:
     try:
         r = await client.get(f"{url}/metrics", timeout=timeout)
         r.raise_for_status()

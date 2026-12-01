@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone
 import re
 import json
 import time
@@ -26,6 +27,7 @@ node_api_port = dynamo.node_api_port
 DEPLOY_CONFIG_KEYS = (
     "max_len", "gpu_util", "extra_args", "image", "is_embedding",
     "reasoning_parser", "tool_call_parser", "block_size", "tp",
+    "dp", "expert_parallel", "env",
 )
 
 # CI/CD self-update config.
@@ -38,6 +40,15 @@ WORKER_API_KEY = os.environ.get("WORKER_API_KEY", "").strip()
 WORKER_HEADERS = {"Authorization": f"Bearer {WORKER_API_KEY}"} if WORKER_API_KEY else {}
 WORKER_AUTO_UPDATE = os.environ.get("WORKER_AUTO_UPDATE", "0") == "1"
 GIT_IMAGE = os.environ.get("GIT_IMAGE", "alpine/git")
+
+class DeployRequestError(ValueError):
+    """A deploy request that can never succeed as sent (bad placement, offline
+    host, impossible parallelism). The API maps it to 400, not 500."""
+
+
+# A worker whose last heartbeat is older than this is reported offline.
+WORKER_OFFLINE_AFTER_S = int(os.environ.get("WORKER_OFFLINE_AFTER_S", "60"))
+
 
 class CentralManager:
     def __init__(self):
@@ -101,14 +112,25 @@ class CentralManager:
         cursor.execute("SELECT * FROM workers")
         rows = cursor.fetchall()
         workers = {}
+        now = datetime.now(timezone.utc)
         for r in rows:
+            last_seen, age = r["last_seen"], None
+            try:
+                age = (now - datetime.strptime(last_seen, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)).total_seconds()
+            except (TypeError, ValueError):
+                pass
             workers[r["worker_id"]] = {
                 "id": r["worker_id"],
                 "name": r["custom_name"],
                 "host": r["host"],
                 "port": r["port"],
                 "status": r["status"],
-                "gpus": json.loads(r["gpus_json"]) if r["gpus_json"] else []
+                "gpus": json.loads(r["gpus_json"]) if r["gpus_json"] else [],
+                # Agents heartbeat every ~10 s. Without this a dead host kept
+                # its last GPU snapshot and looked "active" forever (heart3,
+                # 2026-11-17), so deploys to it failed only at request time.
+                "last_seen": (last_seen.replace(" ", "T") + "Z") if last_seen else None,
+                "online": age is not None and age <= WORKER_OFFLINE_AFTER_S,
             }
         conn.close()
         return workers
@@ -281,15 +303,24 @@ class CentralManager:
             worker_assignments[wid].append(int(gid))
 
         if not worker_assignments:
-            raise Exception("No valid GPUs found in assignment")
+            raise DeployRequestError("No valid GPUs found in assignment")
 
         # Validation for TP mode
         if req["deployment_type"] == "tp":
             if len(worker_assignments) > 1:
-                raise Exception("Tensor Parallelism must run on a single worker node.")
+                raise DeployRequestError("Tensor Parallelism must run on a single worker node.")
             total_gpus = sum(len(gpus) for gpus in worker_assignments.values())
             if total_gpus not in [1, 2, 4, 8]:
-                raise Exception("Tensor Parallelism requires exactly 1, 2, 4, or 8 GPUs.")
+                raise DeployRequestError("Tensor Parallelism requires exactly 1, 2, 4, or 8 GPUs.")
+        total_gpus = sum(len(gpus) for gpus in worker_assignments.values())
+        dp = int(req.get("dp") or 1)
+        if dp < 1:
+            raise DeployRequestError("dp must be >= 1.")
+        if dp > 1:
+            if req["deployment_type"] != "tp":
+                raise DeployRequestError("Data parallelism (dp > 1) needs deployment_type 'tp': one engine over all GPUs.")
+            if total_gpus % dp:
+                raise DeployRequestError(f"{total_gpus} GPUs cannot be split into dp={dp} equal ranks.")
 
 
         config = {
@@ -301,7 +332,12 @@ class CentralManager:
             "reasoning_parser": req.get("reasoning_parser"),
             "tool_call_parser": req.get("tool_call_parser"),
             "block_size": req.get("block_size") or dynamo.KV_BLOCK_SIZE,
-            "tp": req.get("tp", 1),
+            # Per-engine TP actually launched: a "tp" deployment spans every GPU as
+            # dp x tp ranks; a replica is always TP1.
+            "tp": (total_gpus // dp) if req["deployment_type"] == "tp" else req.get("tp", 1),
+            "dp": dp,
+            "expert_parallel": bool(req.get("expert_parallel")),
+            "env": req.get("env") or None,
         }
         if req.get("engine", dynamo.DEFAULT_ENGINE) == "dynamo" and not config["reasoning_parser"]:
             config["reasoning_parser"], config["tool_call_parser"] = dynamo.infer_parsers(req["model"])
@@ -314,7 +350,7 @@ class CentralManager:
             "served_model_name": req.get("served_model_name") or req["model"],
             "engine": req.get("engine", dynamo.DEFAULT_ENGINE),
             "gpus": req["gpus"],
-            "tp": req["tp"],
+            "tp": config["tp"],
             "status": "starting",
             "nodes": [],
             "config": config,
@@ -333,7 +369,9 @@ class CentralManager:
                 # For independent replicas, we send a separate deployment command for EACH GPU
                 for wid, gpus in worker_assignments.items():
                     if wid not in all_workers:
-                        raise Exception(f"Worker {wid} is not registered or offline.")
+                        raise DeployRequestError(f"Worker {wid} is not registered or offline.")
+                    if not all_workers[wid].get("online", True):
+                        raise DeployRequestError(f"Worker {wid} has not sent a heartbeat for over {WORKER_OFFLINE_AFTER_S} s — it looks offline.")
                     
                     worker = all_workers[wid]
                     worker_url = f"http://{worker['host']}:{worker['port']}/api/internal/deploy"
@@ -349,6 +387,7 @@ class CentralManager:
                             "engine": req.get("engine", dynamo.DEFAULT_ENGINE),
                             "gpus": [gid], # ONLY send one GPU
                             "tp": 1,
+                            "env": req.get("env") or None,
                             "max_len": req.get("max_len"),
                             "gpu_util": req.get("gpu_util"),
                             "extra_args": req.get("extra_args"),
@@ -376,7 +415,9 @@ class CentralManager:
                 gpus = worker_assignments[wid]
                 
                 if wid not in all_workers:
-                    raise Exception(f"Worker {wid} is not registered or offline.")
+                    raise DeployRequestError(f"Worker {wid} is not registered or offline.")
+                if not all_workers[wid].get("online", True):
+                    raise DeployRequestError(f"Worker {wid} has not sent a heartbeat for over {WORKER_OFFLINE_AFTER_S} s — it looks offline.")
                 
                 worker = all_workers[wid]
                 worker_url = f"http://{worker['host']}:{worker['port']}/api/internal/deploy"
@@ -390,7 +431,10 @@ class CentralManager:
                     "is_embedding": bool(req.get("is_embedding")),
                     "engine": req.get("engine", dynamo.DEFAULT_ENGINE),
                     "gpus": gpus, # Send ALL selected GPUs
-                    "tp": len(gpus), # Explicitly set TP to GPU count
+                    "tp": len(gpus) // dp, # dp x tp ranks cover every GPU
+                    "dp": dp,
+                    "expert_parallel": bool(req.get("expert_parallel")),
+                    "env": req.get("env") or None,
                     "max_len": req.get("max_len"),
                     "gpu_util": req.get("gpu_util"),
                     "extra_args": req.get("extra_args"),
@@ -567,58 +611,10 @@ class CentralManager:
             for task in tasks:
                 task.cancel()
 
-    async def _check_node_ready(self, client, host: int, api_port: int, dep: dict) -> bool:
-        """Liveness + readiness check.
-
-        /health alone is insufficient for vLLM: the HTTP server returns 200 while
-        the engine is still loading model weights, which leads to a thundering-herd
-        of failed requests (and CB trips) the moment the router starts routing.
-        We additionally require /v1/models to list the served model, which only
-        happens after the engine finishes initialization.
-        """
-        engine = dep.get("engine", dynamo.DEFAULT_ENGINE)
-
-        if engine == "dynamo":
-            return await dynamo.instance_health(client, f"http://{host}:{api_port}")
-
-        try:
-            resp = await client.get(f"https://{host}:{api_port}/health", timeout=8.0)
-            if resp.status_code != 200:
-                return False
-        except Exception:
-            return False
-
-        served_name = dep.get("served_model_name") or dep.get("model", "")
-        try:
-            resp = await client.get(f"https://{host}:{api_port}/v1/models", timeout=8.0)
-            if resp.status_code != 200:
-                return False
-            data = resp.json().get("data", [])
-            if not data:
-                return False
-            if served_name and not any(m.get("id") == served_name for m in data):
-                return False
-        except Exception:
-            return False
-
-        return True
-
-    async def _node_serves_other_model(self, client, host: int, api_port: int, expected: str) -> Optional[str]:
-        """Return the served model id if the endpoint is alive but exposes a DIFFERENT
-        model than this deployment expects. Returns None if it serves the expected model
-        or if we can't tell."""
-        try:
-            resp = await client.get(f"https://{host}:{api_port}/v1/models", timeout=5.0)
-            if resp.status_code != 200:
-                return None
-            ids = [m.get("id") for m in resp.json().get("data", [])]
-            if not ids:
-                return None
-            if expected and expected not in ids:
-                return ids[0]
-        except Exception:
-            return None
-        return None
+    async def _check_node_ready(self, client, host: str, api_port: int, dep: dict) -> bool:
+        """Readiness of one instance: its Dynamo system port answers /health
+        with "ready" only after the engine finished loading."""
+        return await dynamo.instance_health(client, f"http://{host}:{api_port}")
 
     async def run_health_checks(self):
         # ── Phase 1: probe every unique endpoint CONCURRENTLY (read-only). ──
@@ -639,23 +635,13 @@ class CentralManager:
                 key = (node["host"], node_api_port(dep, node), served_name)
                 probe_targets.setdefault(key, dep)
 
-        results: dict = {}  # key -> "other_model" | True | False
+        results: dict = {}  # key -> True | False
         sem = asyncio.Semaphore(16)
 
-        async with httpx.AsyncClient(verify=False) as client:
+        async with httpx.AsyncClient() as client:
             async def probe(key, dep):
-                host, api_port, served_name = key
+                host, api_port, _served = key
                 async with sem:
-                    other = None
-                    if not dynamo.is_dynamo(dep):
-                        other = await self._node_serves_other_model(client, host, api_port, served_name)
-                    if other is not None:
-                        logger.info(
-                            f"Node {host}:{api_port} now serves {other!r}, not {served_name!r} "
-                            f"— marking stale for cleanup"
-                        )
-                        results[key] = "other_model"
-                        return
                     results[key] = await self._check_node_ready(client, host, api_port, dep)
 
             await asyncio.gather(*(probe(k, d) for k, d in probe_targets.items()))
@@ -672,21 +658,14 @@ class CentralManager:
                     continue
                 served_name = dep.get("served_model_name") or dep.get("model", "")
                 all_healthy = True
-                stale_idx: list = []
                 for node_idx, node in enumerate(dep.get("nodes", [])):
                     key = (node["host"], node_api_port(dep, node), served_name)
                     res = results.get(key)
-                    if res == "other_model" and dynamo.is_dynamo(dep):
-                        res = None  # never computed for dynamo nodes
                     if res is None:
                         # Node appeared after the probe pass — next cycle covers it.
                         if not node.get("is_healthy"):
                             all_healthy = False
                         continue
-                    if res == "other_model":
-                        stale_idx.append(node_idx)
-                        continue
-
                     is_healthy = bool(res)
                     # Require 2 consecutive failures before marking unhealthy
                     # to avoid flapping from transient relay timeouts
@@ -705,12 +684,6 @@ class CentralManager:
 
                     if not node.get("is_healthy"):
                         all_healthy = False
-
-                # Prune stale nodes in reverse so deletion doesn't shift positions.
-                for node_idx in reversed(stale_idx):
-                    bad = dep["nodes"].pop(node_idx)
-                    changed = True
-                    logger.info(f"Pruned stale node {bad.get('name')} from deployment {dep['id']}")
 
                 if all_healthy and dep["status"] == "starting" and dep.get("nodes"):
                     dep["status"] = "running"
