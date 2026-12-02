@@ -136,6 +136,10 @@ async def ui_api(request: Request):
 async def ui_settings(request: Request):
     return _page(request, "settings")
 
+@app.get("/launch/{deploy_id}", response_class=HTMLResponse)
+async def ui_launch(request: Request, deploy_id: str):
+    return _page(request, "launch", deploy_id)
+
 @app.get("/logs/{deploy_id}", response_class=HTMLResponse)
 async def ui_logs(request: Request, deploy_id: str):
     return _page(request, "logs", deploy_id)
@@ -761,6 +765,13 @@ async def get_rps_history(window: int = 3600, served_model_name: Optional[str] =
         rps = sum(rate for rate, seen in zip(last_rates, last_seen) if b_end - seen <= _STALE_AFTER_S)
         out.append({"ts": round(b_start, 3), "rps": round(rps, 2)})
     return {"window_seconds": window, "samples": out, "allowed": _ALLOWED_HISTORY}
+
+@app.get("/api/deployments/{deploy_id}/launch")
+async def get_deployment_launch(deploy_id: str):
+    info = await manager.get_launch_info(deploy_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="deployment not found")
+    return info
 
 @app.get("/api/deployments/{deploy_id}/logs")
 async def get_deployment_logs(deploy_id: str, container_name: Optional[str] = None):

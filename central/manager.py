@@ -651,6 +651,35 @@ class CentralManager:
 
         return True
 
+    async def get_launch_info(self, deploy_id: str) -> Optional[dict]:
+        """Ask every host of a deployment what its engines were really started
+        with (command, env, vLLM's resolved config); see worker get_launch_info."""
+        import httpx
+        dep = next((d for d in self.load_deployments() if d["id"] == deploy_id), None)
+        if not dep:
+            return None
+        wids = sorted({g.rsplit("-", 1)[0] for g in dep.get("gpus") or []})
+        workers = self.get_workers()
+
+        async def one(wid):
+            w = workers.get(wid)
+            if not w:
+                return [{"worker_id": wid, "error": "host offline or unregistered"}]
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    r = await client.get(f"http://{w['host']}:{w['port']}/api/internal/launch/{deploy_id}",
+                                         headers=WORKER_HEADERS)
+                if r.status_code != 200:
+                    return [{"worker_id": wid, "error": f"agent returned {r.status_code} (agent may need an update)"}]
+                return [dict(x, worker_id=wid) for x in r.json()]
+            except Exception as e:
+                return [{"worker_id": wid, "error": f"{type(e).__name__}: {e}"}]
+
+        replicas = [x for chunk in await asyncio.gather(*(one(w) for w in wids)) for x in chunk]
+        return {"id": dep["id"], "name": dep.get("name"), "model": dep.get("model"),
+                "served_model_name": dep.get("served_model_name"), "config": dep.get("config"),
+                "replicas": replicas}
+
     async def stream_logs(self, deploy_id: str, container_name: Optional[str] = None):
         import asyncio
         import httpx

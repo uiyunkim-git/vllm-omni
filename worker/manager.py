@@ -737,6 +737,84 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
             
         return logs_output
 
+    # ── What an engine was actually launched with ─────────────────────────
+    # Lines from an engine's startup log that say what vLLM resolved on its own
+    # (context length, attention/MoE kernels, KV capacity) as opposed to what
+    # we passed it.
+    LAUNCH_FACTS = ('Resolved architecture', 'forcing', 'Using AttentionBackend', 'MoE backend',
+                    'Mxfp4 MoE backend', 'GPU KV cache size', 'Maximum concurrency', 'non-default args')
+    SECRET_ENV = ('TOKEN', 'KEY', 'SECRET', 'PASSWORD')
+
+    def _container_node_names(self, deploy_id: str) -> list:
+        names = []
+        for d in self.load_local_deployments():
+            if d["id"] == deploy_id or d["id"].startswith(f"{deploy_id}_"):
+                names += [n["name"] for n in d.get("nodes") or []]
+        return names
+
+    def _startup_facts(self, node: str) -> dict:
+        """Scan the start of a container's log (bounded) for the engine's own
+        report of its configuration."""
+        import re
+        ansi = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
+        prefix = re.compile(r'^\(\w+ pid=\d+\)\s+INFO \S+ \S+ \[[^\]]+\]\s*')
+        out = {"engine_version": None, "engine_config": None, "facts": []}
+        try:
+            proc = subprocess.Popen(['docker', 'logs', node], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, errors='replace')
+        except Exception:
+            return out
+        try:
+            for i, raw in enumerate(proc.stdout):
+                if i > 20000:
+                    break
+                line = prefix.sub('', ansi.sub('', raw).strip())
+                m = re.search(r'Initializing a V1 LLM engine \((v[^)]+)\) with config: (.*)', line)
+                if m and not out["engine_config"]:
+                    out["engine_version"], out["engine_config"] = m.group(1), m.group(2)
+                elif any(k in line for k in self.LAUNCH_FACTS) and line not in out["facts"]:
+                    out["facts"].append(line[:600])
+                if 'Maximum concurrency' in line:
+                    break
+        finally:
+            proc.kill()
+        return out
+
+    def get_launch_info(self, deploy_id: str) -> list:
+        info = []
+        for node in self._container_node_names(deploy_id):
+            entry = {"container": node}
+            try:
+                r = subprocess.run(['docker', 'inspect', node], capture_output=True, text=True, timeout=15)
+                c = json.loads(r.stdout)[0] if r.returncode == 0 else None
+            except Exception:
+                c = None
+            if not c:
+                entry["error"] = "container not found"
+                info.append(entry)
+                continue
+            cfg, hc = c.get("Config") or {}, c.get("HostConfig") or {}
+            try:   # env baked into the image is noise; show only what the deploy set
+                ri = subprocess.run(['docker', 'image', 'inspect', '-f', '{{json .Config.Env}}', cfg.get("Image", "")],
+                                    capture_output=True, text=True, timeout=15)
+                image_env = set(json.loads(ri.stdout)) if ri.returncode == 0 else set()
+            except Exception:
+                image_env = set()
+            gpus = [g for d in (hc.get("DeviceRequests") or []) for g in (d.get("DeviceIDs") or [])]
+            entry.update({
+                "image": cfg.get("Image"),
+                "status": (c.get("State") or {}).get("Status"),
+                "started_at": (c.get("State") or {}).get("StartedAt"),
+                "gpus": gpus,
+                # Entrypoint is a fixed prelaunch shim that execs `python3 -m dynamo.vllm <args>`.
+                "command": ["python3", "-m", "dynamo.vllm"] + list(cfg.get("Cmd") or []),
+                "env": sorted(e for e in (cfg.get("Env") or []) if e not in image_env
+                              and not any(k in e.split("=", 1)[0].upper() for k in self.SECRET_ENV)),
+            })
+            entry.update(self._startup_facts(node))
+            info.append(entry)
+        return info
+
     async def stream_logs(self, target_nodes: list[str]):
         import asyncio
         import re

@@ -179,6 +179,11 @@ async def get_deployment_logs(deploy_id: str, container_name: Optional[str] = No
 
     return StreamingResponse(manager.stream_logs(target_nodes), media_type="text/event-stream")
 
+@app.get("/api/internal/launch/{deploy_id}", dependencies=[Depends(require_api_key)])
+async def get_launch_info(deploy_id: str):
+    """The exact engine command, env and what vLLM resolved at startup, per local replica."""
+    return await asyncio.to_thread(manager.get_launch_info, deploy_id)
+
 @app.get("/api/internal/images", dependencies=[Depends(require_api_key)])
 async def list_images():
     return manager.list_vllm_images()

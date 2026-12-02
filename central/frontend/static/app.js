@@ -449,7 +449,8 @@ function renderModels(topo) {
 }
 
 function depActions(d, inst) {
-  const logs = `<a class="btn btn-sm btn-ghost" href="/logs/${encodeURIComponent(d.id)}">Logs</a>`;
+  const logs = `<a class="btn btn-sm btn-ghost" href="/launch/${encodeURIComponent(d.id)}" title="Engine command and what vLLM resolved at startup">Args</a>`
+    + `<a class="btn btn-sm btn-ghost" href="/logs/${encodeURIComponent(d.id)}">Logs</a>`;
   const replicaGpu = inst && (d.deployment_type || '') === 'replicas' && (d.gpus || []).length > 1 && inst.worker_id && inst.gpu
     ? `${inst.worker_id}-${inst.gpu}` : null;
   const stop = replicaGpu
@@ -1227,6 +1228,70 @@ pages.logs = async () => {
   src.onerror = () => { $('#lg-state').textContent = src.readyState === EventSource.CLOSED ? 'disconnected' : 'reconnecting…'; };
 };
 
+// ── Launch args ─────────────────────────────────────────────────────────────
+// What each engine was really started with: the exact command line, the env
+// the platform set, and the configuration vLLM itself resolved at startup
+// (context length, kernels, KV capacity). Read live from the containers.
+const shQuote = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${String(a).replace(/'/g, `'\\''`)}'`);
+function commandText(cmd) {
+  const out = [];
+  for (let i = 0; i < cmd.length; i++) {
+    const a = cmd[i];
+    if (a.startsWith('--') && i + 1 < cmd.length && !cmd[i + 1].startsWith('--')) { out.push(`${shQuote(a)} ${shQuote(cmd[++i])}`); }
+    else out.push(shQuote(a));
+  }
+  return out.join(' \\\n  ');
+}
+function splitEngineConfig(text) {
+  // "a=1, b={'x': 1, 'y': 2}, c='p, q'" → one key=value per line, respecting nesting/quotes.
+  const parts = []; let depth = 0, q = null, cur = '';
+  for (const ch of text) {
+    if (q) { if (ch === q) q = null; cur += ch; continue; }
+    if (ch === "'" || ch === '"') { q = ch; cur += ch; continue; }
+    if ('{[('.includes(ch)) depth++;
+    if ('}])'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts.join('\n');
+}
+const codeBox = (text) => `<div class="codeblock"><button type="button" class="btn btn-sm copy" data-copy="${esc(text)}">Copy</button><pre style="white-space:pre-wrap;word-break:break-all;padding-right:64px">${esc(text)}</pre></div>`;
+
+pages.launch = async () => {
+  const depId = document.body.dataset.param;
+  view().innerHTML = `
+    <div class="page-head"><div><div class="text-3"><a href="/models">Models</a> /</div><h1>Launch args <span class="mono text-3" style="font-size:16px">${esc(depId)}</span></h1>
+      <p id="la-sub">Reading the running containers…</p></div>
+      <div class="toolbar"><a class="btn btn-sm" href="/logs/${encodeURIComponent(depId)}">Logs</a></div></div>
+    <div id="la-body"><div class="skeleton">Loading…</div></div>`;
+  let info;
+  try { info = await api.get(`/api/deployments/${encodeURIComponent(depId)}/launch`); }
+  catch (e) { $('#la-body').innerHTML = `<div class="panel panel-pad">${esc(e.message || String(e))}</div>`; return; }
+  $('#la-sub').innerHTML = `${esc(info.name || '')} · <span class="mono">${esc(info.served_model_name || info.model || '')}</span> · ${fmt.int(info.replicas.length)} replica${info.replicas.length === 1 ? '' : 's'}`;
+  const sig = (r) => JSON.stringify([r.image, (r.command || []).filter((a, i, c) => !/^tcp:|kv-events-config/.test(a) && c[i - 1] !== '--kv-events-config'), r.engine_config && r.engine_config.replace(/rank_\d+|kv_port.*?,/g, '')]);
+  const first = info.replicas.find((r) => !r.error);
+  const same = first && info.replicas.filter((r) => !r.error).every((r) => sig(r) === sig(first));
+  const replicaPanel = (r, open) => {
+    if (r.error) return `<div class="panel mt-16"><div class="panel-head"><h3 class="mono">${esc(r.worker_id || '')} ${esc(r.container || '')}</h3><span class="badge badge-bad">${esc(r.error)}</span></div></div>`;
+    const facts = (r.facts || []).map((f) => `<li class="mono" style="font-size:12.5px">${esc(f)}</li>`).join('');
+    return `<details class="panel mt-16" ${open ? 'open' : ''}>
+      <summary class="panel-head" style="cursor:pointer"><h3 class="mono">${esc(r.container)}</h3>
+        <span class="sub">${esc(r.worker_id)} · GPU ${esc((r.gpus || []).join(',') || '?')} · ${esc(r.status || '')} · vLLM ${esc(r.engine_version || '?')}</span></summary>
+      <div class="panel-pad">
+        <dl class="kv"><dt>Image</dt><dd class="mono">${esc(r.image || '')}</dd><dt>Started</dt><dd>${esc(r.started_at || '')}</dd></dl>
+        <h4 class="mt-16">Command</h4>${codeBox(commandText(r.command || []))}
+        <h4 class="mt-16">Resolved by vLLM at startup</h4>
+        ${facts ? `<ul style="margin:6px 0 0 18px">${facts}</ul>` : '<p class="text-3">No startup lines found (log rotated or engine still starting).</p>'}
+        ${r.engine_config ? `<details class="mt-16"><summary style="cursor:pointer">Full engine config (${esc(r.engine_version || '')})</summary>${codeBox(splitEngineConfig(r.engine_config))}</details>` : ''}
+        ${(r.env || []).length ? `<details class="mt-16"><summary style="cursor:pointer">Environment set by the platform (${fmt.int(r.env.length)}, secrets hidden)</summary>${codeBox(r.env.join('\n'))}</details>` : ''}
+      </div></details>`;
+  };
+  const note = info.replicas.length > 1
+    ? `<div class="panel panel-pad mt-16 text-3">${same ? `All ${fmt.int(info.replicas.length)} replicas run the same command and resolved config (ports aside); the first is expanded.` : '<b>Replicas differ</b> — compare the panels below.'}</div>` : '';
+  $('#la-body').innerHTML = note + info.replicas.map((r, i) => replicaPanel(r, i === 0 || !same)).join('');
+};
+
 // ── settings ────────────────────────────────────────────────────────────────
 pages.settings = async () => {
   view().innerHTML = `
@@ -1313,7 +1378,7 @@ pages.settings = async () => {
 // ── boot ────────────────────────────────────────────────────────────────────
 (async function boot() {
   const page = document.body.dataset.page || 'overview';
-  const navKey = { host: 'hosts', logs: 'models' }[page] || page;
+  const navKey = { host: 'hosts', logs: 'models', launch: 'models' }[page] || page;
   $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
   const fn = pages[page] || pages.overview;
   try { const rt = await api.get('/api/platform/runtime'); if (rt && rt.image) DEFAULT_IMAGE = rt.image; } catch { /* keep the fallback */ }

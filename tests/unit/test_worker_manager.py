@@ -41,6 +41,7 @@ class FakeSubprocess:
 
     DEVNULL = real_subprocess.DEVNULL
     PIPE = real_subprocess.PIPE
+    STDOUT = real_subprocess.STDOUT
     CompletedProcess = real_subprocess.CompletedProcess
 
     def __init__(self, docker_ps_output: str = "", compose_up_hook=None):
@@ -719,3 +720,54 @@ class TestUtilityImage:
         mgr.set_runtime_image("img:2")
         mgr.set_runtime_image(None)
         assert mgr.runtime_image == "img:2"
+
+
+class TestLaunchInfo:
+    """Args page: the real engine command + what vLLM resolved, secrets hidden."""
+
+    LOG = "\n".join([
+        "\x1b[2m2026-12-02T12:55:12Z\x1b[0m INFO dynamo_runtime: starting",
+        "(MainProcess pid=1) INFO 12-02 12:55:30 [model.py:744] Resolved architecture: Gemma4ForConditionalGeneration",
+        "(EngineCore pid=692) INFO 12-02 12:55:54 [core.py:139] Initializing a V1 LLM engine (v0.33.0) with config: model='g', max_seq_len=262144, dtype=torch.bfloat16",
+        "(EngineCore pid=692) INFO 12-02 12:55:57 [cuda.py:448] Using AttentionBackendEnum.TRITON_ATTN backend.",
+        "(EngineCore pid=692) INFO 12-02 12:57:30 [kv_cache_utils.py:1147] GPU KV cache size: 2,111,438 tokens, Maximum concurrency for 262,144 tokens per request: 8.05x",
+        "after the end",
+    ]) + "\n"
+
+    def test_command_env_and_resolved_config(self, make_manager, tmp_path):
+        import io
+        mgr, fake, wm = make_manager()
+        (tmp_path / "local_deployments.json").write_text(json.dumps(
+            [{"id": "dep1_w_0", "nodes": [{"name": "dynamo_dep1_w_0"}]}]))
+        log = self.LOG
+
+        class Proc:
+            def __init__(self, cmd, **kw):
+                self.stdout = io.StringIO(log)
+            def kill(self):
+                pass
+
+        fake.Popen = Proc
+        container = [{"Config": {"Image": "img:1", "Cmd": ["--model", "g", "--kv-cache-dtype", "fp8"],
+                                 "Env": ["PATH=/bin", "DYN_LOG=info", "HF_TOKEN=secret", "WORKER_API_KEY=k"]},
+                      "HostConfig": {"DeviceRequests": [{"DeviceIDs": ["3"]}]},
+                      "State": {"Status": "running", "StartedAt": "t0"}}]
+        real_run = fake.run
+
+        def run(cmd, **kw):
+            if cmd[:2] == ["docker", "inspect"]:
+                return real_subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(container), stderr="")
+            if cmd[:3] == ["docker", "image", "inspect"]:
+                return real_subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(["PATH=/bin"]), stderr="")
+            return real_run(cmd, **kw)
+
+        fake.run = run
+        [r] = mgr.get_launch_info("dep1")
+        assert r["command"] == ["python3", "-m", "dynamo.vllm", "--model", "g", "--kv-cache-dtype", "fp8"]
+        assert r["gpus"] == ["3"]
+        assert r["env"] == ["DYN_LOG=info"]               # image env and secrets dropped
+        assert r["engine_version"] == "v0.33.0"
+        assert "max_seq_len=262144" in r["engine_config"]
+        assert r["facts"][0] == "Resolved architecture: Gemma4ForConditionalGeneration"
+        assert any("GPU KV cache size: 2,111,438" in f for f in r["facts"])
+        assert not any("after the end" in f for f in r["facts"])
