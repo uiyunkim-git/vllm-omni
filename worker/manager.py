@@ -962,6 +962,12 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
             proc = await asyncio.create_subprocess_exec(
                 'docker', 'run', '--rm',
                 '--entrypoint', 'python3',
+                # The Dynamo image runs as user `dynamo` with HOME=/home/dynamo;
+                # without these the download lands in the container's own
+                # filesystem and vanishes with it instead of in the mounted cache.
+                '--user', '0:0',
+                '-e', 'HOME=/root',
+                '-e', 'HF_HOME=/root/.cache/huggingface',
                 '-e', f'HF_TOKEN={token}',
                 '-e', f'MODEL_ID={job.model_id}',
                 '-e', f'FORCE_DOWNLOAD={"1" if job.force else "0"}',
