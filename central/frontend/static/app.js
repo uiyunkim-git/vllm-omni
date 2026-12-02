@@ -1234,8 +1234,11 @@ pages.logs = async () => {
 // (context length, kernels, KV capacity). Read live from the containers.
 const shQuote = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${String(a).replace(/'/g, `'\\''`)}'`);
 function commandText(cmd) {
-  const out = [];
-  for (let i = 0; i < cmd.length; i++) {
+  let i = 0;
+  const head = [];
+  while (i < cmd.length && !cmd[i].startsWith('--')) head.push(shQuote(cmd[i++]));
+  const out = [head.join(' ')];
+  for (; i < cmd.length; i++) {
     const a = cmd[i];
     if (a.startsWith('--') && i + 1 < cmd.length && !cmd[i + 1].startsWith('--')) { out.push(`${shQuote(a)} ${shQuote(cmd[++i])}`); }
     else out.push(shQuote(a));
