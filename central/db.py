@@ -78,6 +78,16 @@ def init_db():
         )
     ''')
 
+    # Platform settings (key → value), e.g. the Dynamo runtime image every
+    # deployment and both frontends run (Settings page; see runtime.py).
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT,
+            updated_at REAL
+        )
+    ''')
+
     # Configs Table
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS configs (

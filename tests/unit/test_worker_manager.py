@@ -663,3 +663,59 @@ class TestReconcile:
         monkeypatch.setattr(wm, "subprocess", Boom())
         monkeypatch.setattr(mgr, "load_local_deployments", lambda: [_dep_record("e", "dynamo_e")])
         assert mgr.reconcile_local_deployments() == []
+
+
+# ---------------------------------------------------------------------------
+# Helper image: the platform's Dynamo runtime, never an implicit pull
+# ---------------------------------------------------------------------------
+
+class TestUtilityImage:
+    """GPU probe and weight downloads run from the platform's Dynamo image.
+    On a fresh host that image is not there yet; `docker run` would pull ~30 GB
+    inside the probe's timeout and the agent never sent its first heartbeat."""
+
+    RUNTIME = "nvcr.io/nvidia/ai-dynamo/vllm-runtime:9.9.9"
+
+    def _setup(self, make_manager, present):
+        mgr, fake, wm = make_manager()
+        mgr.runtime_image = self.RUNTIME
+        mgr._image_present = lambda img: img in present
+        pulls = []
+
+        class Proc:
+            def __init__(self, cmd, **kw):
+                pulls.append(cmd)
+            def poll(self):
+                return None   # still pulling
+
+        fake.Popen = Proc
+        return mgr, fake, pulls
+
+    def test_uses_runtime_image_when_present(self, make_manager):
+        mgr, fake, pulls = self._setup(make_manager, {self.RUNTIME})
+        assert mgr.utility_image() == self.RUNTIME
+        assert pulls == []
+
+    def test_fresh_host_reports_no_gpus_and_pulls_once(self, make_manager):
+        mgr, fake, pulls = self._setup(make_manager, set())
+        assert mgr.get_gpu_status() == []
+        assert mgr.get_gpu_status() == []
+        assert fake.ran("docker", "run") == []          # no implicit pull via docker run
+        assert pulls == [["docker", "pull", "-q", self.RUNTIME]]
+
+    def test_legacy_image_still_works_while_runtime_pulls(self, make_manager):
+        mgr, fake, pulls = self._setup(make_manager, {mgr_legacy := "vllm/vllm-openai:latest"})
+        assert mgr.utility_image() == mgr_legacy
+        assert len(pulls) == 1
+
+    def test_probe_runs_in_the_runtime_image(self, make_manager):
+        mgr, fake, pulls = self._setup(make_manager, {self.RUNTIME})
+        mgr.get_gpu_status()
+        runs = fake.ran("docker", "run")
+        assert runs and all(self.RUNTIME in c for c in runs)
+
+    def test_heartbeat_reply_moves_the_image(self, make_manager):
+        mgr, fake, pulls = self._setup(make_manager, set())
+        mgr.set_runtime_image("img:2")
+        mgr.set_runtime_image(None)
+        assert mgr.runtime_image == "img:2"

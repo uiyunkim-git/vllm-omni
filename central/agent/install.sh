@@ -86,6 +86,7 @@ WORKER_ID=$(val WORKER_ID)
 API_KEY=$(val OMNI_API_KEY)
 REPO_URL=$(val REPO_URL)
 BRANCH=$(val BRANCH)
+DYNAMO_IMAGE=$(val DYNAMO_IMAGE)
 [ -n "$CENTRAL_URL" ] && [ -n "$WORKER_ID" ] && [ -n "$REPO_URL" ] || die "unexpected enrollment response"
 [ "$(val EXISTING)" = 1 ] && warn "a host named '$WORKER_ID' already exists in the dashboard; this install takes it over"
 
@@ -128,6 +129,7 @@ WORKER_HOST=$WORKER_HOST
 WORKER_PORT=$PORT
 DOCKER_API_VERSION=$API_VERSION
 EOF
+[ -n "$DYNAMO_IMAGE" ] && printf 'DYNAMO_IMAGE=%s\n' "$DYNAMO_IMAGE" >> "$DIR/.env.worker"
 if [ -n "$HF_TOKEN" ]; then
   printf 'HUGGING_FACE_HUB_TOKEN=%s\nHF_TOKEN=%s\n' "$HF_TOKEN" "$HF_TOKEN" >> "$DIR/.env.worker"
 fi
@@ -151,6 +153,19 @@ case ",$CUR," in
     ;;
 esac
 
+# ── runtime image ───────────────────────────────────────────────────────────
+# Every model runs in the platform's Dynamo image, and the agent uses the same
+# image to read GPU status. Pull it now (tens of GB, takes a while the first
+# time) so the agent can report its GPUs the moment it starts.
+if [ -n "$DYNAMO_IMAGE" ]; then
+  if docker image inspect "$DYNAMO_IMAGE" >/dev/null 2>&1; then
+    say "Runtime image $DYNAMO_IMAGE already present"
+  else
+    say "Pulling the runtime image $DYNAMO_IMAGE (large; first time takes several minutes)"
+    docker pull "$DYNAMO_IMAGE" || warn "pull failed; the agent will retry it in the background"
+  fi
+fi
+
 # ── start ───────────────────────────────────────────────────────────────────
 docker network inspect vllm_default >/dev/null 2>&1 || docker network create vllm_default >/dev/null
 say "Building and starting the agent (first run takes a few minutes)"
@@ -161,7 +176,7 @@ say "Waiting for the agent to register with central"
 i=0
 until docker logs vllm_omni_worker_1 2>&1 | grep -q 'Registered with central server'; do
   i=$((i + 1))
-  if [ "$i" -ge 45 ]; then
+  if [ "$i" -ge 90 ]; then
     warn "no successful registration yet; check: docker logs vllm_omni_worker_1"
     warn "central ($CENTRAL_URL) must be reachable from here"
     exit 1

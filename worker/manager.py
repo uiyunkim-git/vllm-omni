@@ -54,7 +54,10 @@ HOST_PORT_OFFSET = 40000
 # Dynamo data plane (engine == "dynamo"): worker image and the etcd the frontend uses
 # for discovery. Central normally passes both explicitly in the deploy request.
 DEFAULT_ENGINE = os.environ.get("DEFAULT_ENGINE", "dynamo")
-DYNAMO_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2")
+# The platform's Dynamo runtime image. The installer writes it from central and
+# central re-announces it on every heartbeat reply (Settings → Dynamo runtime),
+# so this is only the value until the first heartbeat.
+DYNAMO_IMAGE = os.environ.get("DYNAMO_IMAGE", "nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0")
 DYNAMO_ETCD_ENDPOINTS = os.environ.get("DYNAMO_ETCD_ENDPOINTS", "http://143.248.74.105:2379")
 # Dynamo parses DYN_SYSTEM_PORT as i16 (max 32767), so the health/metrics port cannot use
 # the +40000 slot the vLLM API uses. Keep every dynamo port derived from the allocated
@@ -73,6 +76,8 @@ class WorkerManager:
         self.env = Environment(loader=FileSystemLoader('/app/templates'))
         self._gpu_cache: list = []      # last GPUs we could see
         self._gpu_probe_at: float = 0.0  # monotonic time of the last per-device sweep
+        self.runtime_image: str = DYNAMO_IMAGE   # updated from central's heartbeat reply
+        self._image_pull: Optional[subprocess.Popen] = None
         # Serializes deploy/stop state mutations. Deploys now run in worker
         # threads (asyncio.to_thread), so two concurrent deploys would race the
         # read-allocate-write of local_deployments.json and both pick the same
@@ -171,9 +176,42 @@ class WorkerManager:
         "    print(f'{idx}, {name}, {m.total >> 20}, {m.used >> 20}, {m.free >> 20}, '\n"
         "          f'{n.nvmlDeviceGetUtilizationRates(h).gpu}')\n"
     )
-    GPU_PROBE_IMAGE = 'vllm/vllm-openai:latest'
+    # Helper containers (GPU probe, weight downloads) run the platform's Dynamo
+    # image: every host needs it for engines anyway, and it ships nvidia-smi
+    # support, pynvml and huggingface_hub. The pre-Dynamo vllm/vllm-openai image
+    # is still accepted when it is the only one present.
+    LEGACY_UTILITY_IMAGE = 'vllm/vllm-openai:latest'
 
-    def _query_gpus(self, device: Optional[int] = None, timeout: int = 60) -> Optional[list]:
+    def set_runtime_image(self, image: Optional[str]):
+        if image and image != self.runtime_image:
+            logger.info(f"platform runtime image: {self.runtime_image} -> {image}")
+            self.runtime_image = image
+
+    @staticmethod
+    def _image_present(image: str) -> bool:
+        try:
+            return subprocess.run(['docker', 'image', 'inspect', '-f', '{{.Id}}', image],
+                                  capture_output=True, timeout=15).returncode == 0
+        except Exception:
+            return False
+
+    def utility_image(self) -> Optional[str]:
+        """A LOCAL image to run helper containers from, or None while the
+        runtime image is still being pulled. Never lets `docker run` pull
+        implicitly: a fresh host would spend the probe's timeout downloading
+        ~30 GB, get killed, and never send its first heartbeat."""
+        if self._image_present(self.runtime_image):
+            return self.runtime_image
+        if self._image_pull is None or self._image_pull.poll() is not None:
+            logger.info(f"pulling runtime image {self.runtime_image} in the background")
+            self._image_pull = subprocess.Popen(['docker', 'pull', '-q', self.runtime_image],
+                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if self._image_present(self.LEGACY_UTILITY_IMAGE):
+            return self.LEGACY_UTILITY_IMAGE
+        return None
+
+    def _query_gpus(self, device: Optional[int] = None, timeout: int = 60,
+                    image: Optional[str] = None) -> Optional[list]:
         """Ask nvidia-smi about one device, or all of them when `device` is None.
 
         Falls back to NVML when the host provides no nvidia-smi. Returns the
@@ -182,14 +220,17 @@ class WorkerManager:
         """
         spec = 'all' if device is None else f'device={device}'
         base = ['docker', 'run', '--rm', '--gpus', spec]
+        image = image or self.utility_image()
+        if image is None:
+            return None
         try:
             result = subprocess.run(
-                base + ['--entrypoint', 'nvidia-smi', self.GPU_PROBE_IMAGE] + self.GPU_QUERY,
+                base + ['--entrypoint', 'nvidia-smi', image] + self.GPU_QUERY,
                 capture_output=True, text=True, timeout=timeout
             )
             if result.returncode != 0 and 'nvidia-smi' in result.stderr and 'not found' in result.stderr:
                 result = subprocess.run(
-                    base + ['--entrypoint', 'python3', self.GPU_PROBE_IMAGE, '-c', self.NVML_QUERY],
+                    base + ['--entrypoint', 'python3', image, '-c', self.NVML_QUERY],
                     capture_output=True, text=True, timeout=timeout
                 )
         except Exception as e:
@@ -219,8 +260,11 @@ class WorkerManager:
     def _probe_gpus_individually(self) -> list:
         """One query per device index, skipping the ones that error out."""
         found, misses = [], 0
+        image = self.utility_image()
+        if image is None:
+            return found
         for i in range(self.GPU_PROBE_MAX):
-            rows = self._query_gpus(i, timeout=20)
+            rows = self._query_gpus(i, timeout=20, image=image)
             if rows:
                 # A single-device container enumerates its one GPU as index 0
                 # under NVML; the host index is the one we asked for.
@@ -236,6 +280,11 @@ class WorkerManager:
         return found
 
     def get_gpu_status(self):
+        if self.utility_image() is None:
+            # Fresh host, runtime image still downloading: heartbeat anyway so
+            # the host shows up; GPUs appear once the pull finishes.
+            logger.info("GPU probe waits for the runtime image pull")
+            return []
         gpus = self._query_gpus()
         if gpus is not None:
             self._gpu_cache = gpus
@@ -422,7 +471,7 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
         if engine != "dynamo":
             raise Exception(f"Unsupported engine {engine!r}: only 'dynamo' is supported")
         # Check that the requested image exists locally before doing anything else
-        requested_image = req.get("vllm_image") or DYNAMO_IMAGE
+        requested_image = req.get("vllm_image") or self.runtime_image
         check = subprocess.run(
             ["docker", "image", "inspect", requested_image],
             capture_output=True
@@ -892,6 +941,14 @@ for i, fname in enumerate(files, 1):
 print(f'\\n[✓] Done: {model_id}', flush=True)
 """
 
+        image = await asyncio.to_thread(self.utility_image)
+        if image is None:
+            await emit(f"[✗] The runtime image {self.runtime_image} is still downloading on this host; try again in a few minutes.\n")
+            async with job._cond:
+                job.status = "failed"
+                job.finished_at = datetime.now().isoformat()
+                job._cond.notify_all()
+            return
         try:
             proc = await asyncio.create_subprocess_exec(
                 'docker', 'run', '--rm',
@@ -900,7 +957,7 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
                 '-e', f'MODEL_ID={job.model_id}',
                 '-e', f'FORCE_DOWNLOAD={"1" if job.force else "0"}',
                 '-v', f'{host_hf_cache}:/root/.cache/huggingface',
-                'vllm/vllm-openai:latest',
+                image,
                 '-u', '-c', download_py,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT
@@ -973,8 +1030,8 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
             size = parts[1] if len(parts) > 1 else ''
             created = parts[2] if len(parts) > 2 else ''
             # The Dynamo runtime runs every engine. Plain vllm/ images are still
-            # listed because the agent uses vllm/vllm-openai:latest as a utility
-            # image (GPU probe, weight downloads). Everything else is noise.
+            # listed: older hosts may still use vllm/vllm-openai:latest as the
+            # helper image (GPU probe, weight downloads). Everything else is noise.
             if name.startswith('vllm/') or 'ai-dynamo/' in name:
                 images.append({
                     'name': name, 'size': size, 'created': created,

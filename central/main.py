@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict
 from manager import CentralManager, WORKER_HEADERS, EnrollError
 import dynamo
+import runtime
 import logging
 import os
 
@@ -21,6 +22,7 @@ logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
 manager = CentralManager()
+runtime_updater = runtime.RuntimeUpdater(manager)
 
 # Central's own API can start and stop GPU workloads, so the gateway (which has
 # already checked the dashboard's basic auth) forwards the shared key with every
@@ -130,6 +132,10 @@ async def ui_host(request: Request, worker_id: str):
 async def ui_api(request: Request):
     return _page(request, "api")
 
+@app.get("/settings", response_class=HTMLResponse)
+async def ui_settings(request: Request):
+    return _page(request, "settings")
+
 @app.get("/logs/{deploy_id}", response_class=HTMLResponse)
 async def ui_logs(request: Request, deploy_id: str):
     return _page(request, "logs", deploy_id)
@@ -203,8 +209,13 @@ async def delete_config(name: str):
 async def deploy_model(req: DeployRequest):
     if (req.engine or dynamo.DEFAULT_ENGINE) not in dynamo.ENGINES:
         raise HTTPException(status_code=400, detail=f"Unsupported engine {req.engine!r}: only 'dynamo' is supported.")
+    body = req.dict()
+    if not (body.get("image") or body.get("vllm_image")):
+        # The platform's Dynamo version (Settings), not whatever default the
+        # worker agent was built with.
+        body["image"] = runtime_updater.current_image()
     try:
-        dep = await manager.deploy_model(req.dict())
+        dep = await manager.deploy_model(body)
         return dep
     except ValueError as e:      # DeployRequestError: the request itself is wrong
         raise HTTPException(status_code=400, detail=str(e))
@@ -897,7 +908,9 @@ async def stream_worker_job_logs(worker_id: str, job_id: str, offset: int = 0):
 @app.post("/api/internal/register_node")
 async def register_node(req: RegisterNodeRequest):
     manager.register_worker(req.worker_id, req.host, req.port, req.gpus, req.version)
-    return {"status": "ok"}
+    # The agent runs its helper containers (GPU probe, downloads) from the
+    # platform's Dynamo image, so it follows Settings → Dynamo runtime.
+    return {"status": "ok", "runtime_image": await asyncio.to_thread(runtime_updater.current_image)}
 
 # ── Host enrollment: "Add host" → one-line installer ───────────────────────
 # The dashboard issues a one-time token and shows
@@ -966,9 +979,39 @@ async def agent_enroll(req: EnrollRequest):
         "OMNI_API_KEY": CENTRAL_API_KEY,
         "REPO_URL": WORKER_REPO_URL,
         "BRANCH": WORKER_REPO_BRANCH,
+        "DYNAMO_IMAGE": runtime_updater.current_image(),
         "EXISTING": "1" if info["existing"] else "0",
     }
     return PlainTextResponse("".join(f"{k}={v}\n" for k, v in lines.items()))
+
+
+# ── Platform settings: Dynamo runtime version ──────────────────────────────
+class RuntimeUpdateRequest(BaseModel):
+    version: str                 # "1.7.0", "v1.7.0" or a full image reference
+    redeploy: bool = True        # also move every running deployment
+
+
+@app.get("/api/platform/runtime")
+async def get_runtime():
+    """The Dynamo version the platform is set to, what the frontends and each
+    deployment actually run, and the progress of the last update."""
+    return await asyncio.to_thread(runtime_updater.status)
+
+
+@app.get("/api/platform/runtime/releases")
+async def get_runtime_releases():
+    try:
+        return {"releases": await runtime_updater.releases()}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not read Dynamo releases from GitHub: {e}")
+
+
+@app.post("/api/platform/runtime/update")
+async def update_runtime(req: RuntimeUpdateRequest):
+    try:
+        return runtime_updater.start(req.version, req.redeploy)
+    except runtime.RuntimeError_ as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/version")

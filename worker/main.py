@@ -92,8 +92,13 @@ async def register_loop():
                 "version": manager.get_version(),
             }
             async with httpx.AsyncClient() as client:
-                await client.post(f"{CENTRAL_URL}/api/internal/register_node", json=payload,
-                                  headers=CENTRAL_HEADERS, timeout=5.0)
+                r = await client.post(f"{CENTRAL_URL}/api/internal/register_node", json=payload,
+                                      headers=CENTRAL_HEADERS, timeout=5.0)
+            r.raise_for_status()
+            try:
+                manager.set_runtime_image(r.json().get("runtime_image"))
+            except ValueError:
+                pass
             logger.info(f"Registered with central server at {CENTRAL_URL}")
         except Exception as e:
             logger.error(f"Failed to register with central server: {e}")

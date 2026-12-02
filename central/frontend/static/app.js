@@ -6,7 +6,9 @@
  */
 'use strict';
 
-const DEFAULT_IMAGE = 'nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2';
+// The platform's Dynamo runtime (Settings page). Replaced at boot with the
+// value central has; this is only the fallback if that call fails.
+let DEFAULT_IMAGE = 'nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2';
 const KV_BLOCK_SIZE = 64;
 
 // ── tiny DOM + format helpers ────────────────────────────────────────────────
@@ -696,7 +698,7 @@ function renderDeploySummary() {
   });
   $('#image-help').innerHTML = missingImage.length
     ? `<span style="color:var(--warn)">Not pulled on ${missingImage.map((h) => esc(deployState.topo.hostName(h))).join(', ')} — pull it on the Hosts page first.</span>`
-    : 'Dynamo vLLM runtime. The frontend runs 1.6.2 and serves older workers too.';
+    : `Dynamo vLLM runtime. The platform runs ${esc(fmt.imageTag(DEFAULT_IMAGE))}; change it under Settings.`;
   box.innerHTML = `
     <div class="summary-line"><span>Served as</span><span class="mono wrap-any">${esc(body.served_model_name || '—')}</span></div>
     <div class="summary-line"><span>Engines</span><span>${engines}</span></div>
@@ -1225,16 +1227,100 @@ pages.logs = async () => {
   src.onerror = () => { $('#lg-state').textContent = src.readyState === EventSource.CLOSED ? 'disconnected' : 'reconnecting…'; };
 };
 
+// ── settings ────────────────────────────────────────────────────────────────
+pages.settings = async () => {
+  view().innerHTML = `
+    <div class="page-head"><div><h1>Settings</h1><p>Platform-wide configuration.</p></div></div>
+    <div class="panel">
+      <div class="panel-head"><h3>Dynamo runtime</h3><span class="sub">one version for the frontends and every engine</span></div>
+      <div class="panel-pad" id="rt-summary"><div class="skeleton">Loading…</div></div>
+      <div id="rt-deps"></div>
+    </div>
+    <div class="panel mt-16">
+      <div class="panel-head"><h3>Update</h3><span class="sub" id="rt-rel-sub">checking GitHub for releases…</span></div>
+      <div class="panel-pad">
+        <div class="toolbar" style="align-items:flex-end;flex-wrap:wrap;gap:12px">
+          <div class="field" style="min-width:220px"><label for="rt-version">Version</label>
+            <input class="input mono" id="rt-version" list="rt-releases" placeholder="1.7.0" autocomplete="off"><datalist id="rt-releases"></datalist></div>
+          <label class="check" style="margin-bottom:8px"><input type="checkbox" id="rt-redeploy" checked> Also redeploy running models</label>
+          <button class="btn btn-primary" id="rt-go">Update</button>
+        </div>
+        <p class="help mt-12" style="color:var(--text-3);font-size:12.5px">
+          Pulls the image on every serving host first, then restarts both frontends (a few seconds without the API) and,
+          if checked, stops every deployment and starts it again on the new version with the same settings.
+          Models are unavailable until they finish loading (a few minutes). Versions are not mixed: a pool split across two
+          Dynamo versions stops routing to one side.</p>
+      </div>
+      <div id="rt-job"></div>
+    </div>`;
+  let st = null;
+  const render = () => {
+    if (!st) return;
+    const fe = st.frontends || [];
+    const feOk = fe.every((f) => f.image === st.image && f.state === 'running');
+    $('#rt-summary').innerHTML = `
+      <div class="summary-line"><span>Platform version</span><span class="mono"><b>${esc(st.version)}</b></span></div>
+      <div class="summary-line"><span>Image</span><span class="mono wrap-any">${esc(st.image)}</span></div>
+      ${fe.map((f) => `<div class="summary-line"><span>${esc(f.service === 'dynamo_frontend' ? 'OpenAI frontend' : 'Anthropic frontend')}</span>
+        <span>${f.image === st.image ? '' : badge('differs', 'warn') + ' '}<span class="mono">${esc(f.version || f.state)}</span>${f.state !== 'running' ? ' ' + badge(f.state, 'bad') : ''}</span></div>`).join('')}
+      ${feOk ? '' : '<div class="notice warn mt-12">A frontend does not run the platform version. Run an update to bring it in line.</div>'}`;
+    const deps = st.deployments || [];
+    $('#rt-deps').innerHTML = deps.length ? `<div class="table-wrap"><table class="t">
+      <thead><tr><th>Deployment</th><th>GPUs</th><th>Version</th></tr></thead>
+      <tbody>${deps.map((d) => `<tr><td><div class="cell-title">${esc(d.name)}</div><div class="cell-sub mono">${esc(d.served_model_name || '')} · ${esc(d.id)}</div></td>
+        <td class="text-2">${esc((d.gpus || []).length)}</td>
+        <td><span class="mono">${esc(d.version)}</span> ${d.current ? '' : badge('outdated', 'warn')}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const j = st.job;
+    if (j) {
+      const kind = j.state === 'done' ? 'ok' : j.state === 'failed' ? 'bad' : 'warn';
+      const label = j.state === 'running' ? `Updating to ${j.version} — ${j.step}` : j.state === 'done' ? `Updated to ${j.version}` : `Update to ${j.version} failed`;
+      $('#rt-job').innerHTML = `<div class="panel-pad" style="border-top:1px solid var(--border)">${statusDot(kind, label)}
+        <div class="console short mt-12" id="rt-log">${(j.log || []).map((l) => `<div class="${/FAILED|failed/.test(l) ? 'ln-err' : ''}">${esc(l)}</div>`).join('')}</div></div>`;
+      const lg = $('#rt-log'); if (lg) lg.scrollTop = lg.scrollHeight;
+    }
+    $('#rt-go').disabled = !!(j && j.state === 'running');
+  };
+  const refresh = async () => { st = await api.get('/api/platform/runtime'); render(); };
+  window.addEventListener('omni:refresh', refresh);
+  await refresh();
+  poll(refresh, 3000);
+  api.get('/api/platform/runtime/releases').then(({ releases }) => {
+    $('#rt-releases').innerHTML = releases.map((r) => `<option value="${esc(r.version)}">`).join('');
+    const latest = releases[0];
+    $('#rt-rel-sub').innerHTML = latest
+      ? `latest release <a href="${esc(latest.url)}" target="_blank" rel="noopener" class="mono">${esc(latest.version)}</a>${st && st.version === latest.version ? ' · you are up to date' : ''}`
+      : 'no releases found';
+    if (latest && !$('#rt-version').value) $('#rt-version').value = latest.version;
+  }).catch((e) => { $('#rt-rel-sub').textContent = `could not read releases (${e.message}); enter a version`; });
+  $('#rt-go').addEventListener('click', async () => {
+    const version = $('#rt-version').value.trim();
+    const redeploy = $('#rt-redeploy').checked;
+    if (!version) { toast('Enter a version', 'bad'); return; }
+    const n = (st && st.deployments || []).length;
+    const ok = await dialog({
+      title: `Update Dynamo to ${version}?`,
+      body: redeploy
+        ? `Both frontends restart, then all ${n} deployment(s) are stopped and started again on ${esc(version)}. Inference is unavailable until the models finish loading (usually a few minutes).`
+        : `Both frontends restart on ${esc(version)} and new deployments use it. Running deployments keep their current version until they are redeployed.`,
+      confirmText: 'Update', danger: redeploy,
+    });
+    if (!ok) return;
+    try { await api.post('/api/platform/runtime/update', { version, redeploy }); toast('Update started', 'ok'); await refresh(); }
+    catch (e) { toast(`Update failed: ${e.message}`, 'bad'); }
+  });
+};
+
 // ── boot ────────────────────────────────────────────────────────────────────
 (async function boot() {
   const page = document.body.dataset.page || 'overview';
   const navKey = { host: 'hosts', logs: 'models' }[page] || page;
   $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
   const fn = pages[page] || pages.overview;
+  try { const rt = await api.get('/api/platform/runtime'); if (rt && rt.image) DEFAULT_IMAGE = rt.image; } catch { /* keep the fallback */ }
   try { await fn(); }
   catch (e) {
     console.error(e);
     view().insertAdjacentHTML('beforeend', `<div class="notice bad mt-16">This page failed to load: ${esc(e.message)}</div>`);
   }
-  if (page === 'metrics') api.get('/api/frontend').then(updateSidebar).catch(() => updateSidebar(null));
+  if (page === 'metrics' || page === 'settings') api.get('/api/frontend').then(updateSidebar).catch(() => updateSidebar(null));
 })();

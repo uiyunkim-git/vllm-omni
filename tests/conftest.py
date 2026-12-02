@@ -196,6 +196,13 @@ class FakeCentralManager:
             raise self.enroll_result
         return self.enroll_result or {"worker_id": worker_id, "existing": False}
 
+    # Platform settings (Settings page).
+    def get_setting(self, key):
+        return getattr(self, "settings", {}).get(key)
+
+    def set_setting(self, key, value):
+        self.settings = {**getattr(self, "settings", {}), key: value}
+
     async def run_health_checks(self):
         pass
 
@@ -219,6 +226,8 @@ def central_main(central_dynamo) -> types.ModuleType:
 
     fake_manager_mod.EnrollError = EnrollError
 
+    if "runtime" not in sys.modules:
+        _exec_module("runtime", CENTRAL_DIR / "runtime.py")
     saved_manager = sys.modules.get("manager")
     sys.modules["manager"] = fake_manager_mod
     cwd = os.getcwd()
@@ -245,6 +254,8 @@ def _reset_central_main_state():
         mod.manager.deployments = []
         mod.manager.workers = {}
         mod.manager.enroll_result = None
+        mod.manager.settings = {}
+        mod.runtime_updater.job = None
 
 
 # ---------------------------------------------------------------------------

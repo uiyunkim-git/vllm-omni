@@ -133,6 +133,7 @@ class TestEnrollHttp:
         assert env["OMNI_API_KEY"] == "shared-key"
         assert env["EXISTING"] == "0"
         assert env["REPO_URL"].endswith(".git")
+        assert env["DYNAMO_IMAGE"].startswith("nvcr.io/nvidia/ai-dynamo/vllm-runtime:")
 
     async def test_enroll_error_is_a_plain_message(self, enroll_app, central_main):
         central_main.manager.enroll_result = central_main.EnrollError(401, "invalid or expired token")

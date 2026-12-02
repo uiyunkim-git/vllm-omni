@@ -103,3 +103,13 @@ Docker가 퍼블리시 포트에 하는 것과 같은 효과). 재부팅 후에�
 - **UI 전면 개편** (`central/frontend/app.html` + `static/app.{js,css}`, 페이지별 Jinja 템플릿 삭제): Overview · Models · Deploy ·
   Metrics · Hosts(+상세: GPU/이미지/모델 캐시) · API access · Logs. 예전 URL(`/configs`, `/endpoints`, `/gateway`)은 301.
   API 페이지의 부하 테스터는 제거(과거 1024 동시 실행 사고) — 부하 테스트는 `tests/bench_concurrency.py`.
+
+## Dynamo 1.7.0 + 설정 화면에서 버전 업데이트 (2026-12-01)
+- 대시보드 **Settings → Dynamo runtime**에서 플랫폼 전체의 Dynamo 버전을 한 번에 바꾼다 (`central/runtime.py`,
+  `GET/POST /api/platform/runtime*`). 버전은 central DB `settings.dynamo_image`에 저장되고, 이미지를 지정하지 않은
+  새 배포의 기본값이 된다.
+- 업데이트 순서: 모든 서빙 호스트에 이미지 pull → 설정 저장 + 루트 `.env`에 `DYNAMO_IMAGE` 기록 → 프론트엔드 2개만
+  `docker compose up -d --no-deps`로 재생성(헬퍼 컨테이너) → (선택) 모든 배포를 **전부 정지한 뒤 전부 새 버전으로 기동**.
+  버전이 섞이면 같은 모델이 별도 worker set으로 갈라지므로 섞어서 굴리지 않는다.
+- 1.6.2 → 1.7.0(vLLM 0.33) 전환 완료. 프론트/워커 플래그 그대로 호환. gpt-oss는 통합 V2 파서로 바뀜.
+- hubble(A100, SM80)은 FP8 KV 미지원 → hubble 배포는 `--kv-cache-dtype fp8` 없이 띄운다.

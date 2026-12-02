@@ -287,6 +287,27 @@ class CentralManager:
         conn.close()
         return rows_affected > 0
 
+    # ── platform settings ───────────────────────────────────────────────────
+    def get_setting(self, key: str) -> Optional[str]:
+        conn = db.get_db()
+        try:
+            row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+            return row["value"] if row else None
+        finally:
+            conn.close()
+
+    def set_setting(self, key: str, value: str):
+        conn = db.get_db()
+        try:
+            conn.execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                (key, value, time.time()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     def load_deployments(self):
         conn = db.get_db()
         cursor = conn.cursor()
