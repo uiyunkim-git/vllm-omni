@@ -910,6 +910,15 @@ except Exception as e:
     print(f'[✗] Failed to fetch model info: {e}', flush=True)
     sys.exit(1)
 
+# Alternate weight formats the engine never loads (gpt-oss ships Apple-Metal
+# and original-checkpoint copies, ~65 GB each). Dynamo's model card only hashes
+# top-level files, so leaving these out does not split worker sets.
+SKIP_DIRS = ('metal/', 'original/')
+skipped = [f for f in files if f.startswith(SKIP_DIRS)]
+files = [f for f in files if not f.startswith(SKIP_DIRS)]
+if skipped:
+    print(f'Skipping {len(skipped)} file(s) in metal/ and original/ (not used for serving)', flush=True)
+
 before = local_commit()
 if force:
     print(f'Force redownload requested. Remote revision: {remote_sha[:12]}', flush=True)
