@@ -1190,12 +1190,12 @@ if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
   echo "installed module: $want, userspace: $lib"
   case "$want" in "$lib"*) ;; *) false;; esac || { echo "installed module does not match userspace; needs a driver reinstall/reboot"; exit 3; }
   dm=""
-  if [ -n "$(fuser /dev/nvidia* 2>/dev/null)" ] && systemctl is-active -q display-manager; then
-    # only a local desktop session (gnome/Xwayland) left: stop it for the reload
-    dm=1; systemctl stop display-manager; sleep 5
-    # orphaned desktop apps (e.g. firefox) can outlive the session
-    fuser -k -TERM /dev/nvidia* 2>/dev/null; sleep 5
-  fi
+  # The desktop session and the text console (fbcon on nvidia-drm) pin the
+  # display modules; release both for the reload, restore them afterwards.
+  if systemctl is-active -q display-manager; then dm=1; systemctl stop display-manager; sleep 5; fi
+  # orphaned desktop apps (e.g. firefox) can outlive the session
+  fuser -k -TERM /dev/nvidia* /dev/dri/* 2>/dev/null; sleep 5
+  for v in /sys/class/vtconsole/vtcon*/bind; do echo 0 > $v; done 2>/dev/null
   users=$(fuser /dev/nvidia* 2>/dev/null | tr -s ' ')
   if [ -n "$users" ]; then echo "GPU still in use; not reloading:"
     ps -o pid,user,etime,rss,args -p "$(echo $users | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')" | cut -c1-220
@@ -1203,10 +1203,12 @@ if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
     systemctl stop nvidia-persistenced nvidia-fabricmanager 2>/dev/null
     for m in nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem nvidia; do
       lsmod | grep -q "^$m " && rmmod $m; done
+    lsmod | grep '^nvidia'
     modprobe nvidia && modprobe nvidia_uvm && modprobe nvidia_modeset && modprobe nvidia_drm
     nvidia-modprobe -u -c=0 2>/dev/null
     cat /proc/driver/nvidia/version | head -1
   fi
+  for v in /sys/class/vtconsole/vtcon*/bind; do echo 1 > $v; done 2>/dev/null
   [ -n "$dm" ] && systemctl start display-manager
 fi
 systemctl restart nvidia-persistenced || (nvidia-persistenced --verbose && sleep 2)
