@@ -1187,7 +1187,9 @@ set -x
 cat /proc/driver/nvidia/version | head -1
 if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
   users=$(fuser /dev/nvidia* 2>/dev/null | tr -s ' ')
-  if [ -n "$users" ]; then echo "GPU still in use by: $users; not reloading"; else
+  if [ -n "$users" ]; then echo "GPU still in use; not reloading:"
+    ps -o pid,user,etime,rss,args -p "$(echo $users | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')" | cut -c1-220
+    docker ps --format '{{.Names}} {{.Image}} {{.Status}}' 2>/dev/null; else
     systemctl stop nvidia-persistenced nvidia-fabricmanager 2>/dev/null
     for m in nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem nvidia; do
       lsmod | grep -q "^$m " && rmmod $m; done
