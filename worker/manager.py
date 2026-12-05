@@ -1188,7 +1188,7 @@ cat /proc/driver/nvidia/version | head -1
 if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
   want=$(modinfo -F version nvidia); lib=$(nvidia-smi 2>&1 | sed -n 's/^NVML library version: //p')
   echo "installed module: $want, userspace: $lib"
-  if [ "$want" != "$lib" ]; then echo "installed module does not match userspace; needs a driver reinstall/reboot"; exit 3; fi
+  case "$want" in "$lib"*) ;; *) false;; esac || { echo "installed module does not match userspace; needs a driver reinstall/reboot"; exit 3; }
   dm=""
   if [ -n "$(fuser /dev/nvidia* 2>/dev/null)" ] && systemctl is-active -q display-manager; then
     # only a local desktop session (gnome/Xwayland) left: stop it for the reload
