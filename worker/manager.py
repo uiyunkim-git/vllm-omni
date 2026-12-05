@@ -1179,14 +1179,29 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
     # unaffected. A privileged sibling container (our own image, via the docker
     # socket) enters the host's namespaces and runs a FIXED script: restart
     # persistenced, regenerate the CDI spec if nvidia-ctk exists, report status.
-    NVIDIA_REPAIR_SCRIPT = (
-        "set -x; "
-        "systemctl restart nvidia-persistenced || (nvidia-persistenced --verbose && sleep 2); "
-        "ls -l /run/nvidia-persistenced/; "
-        "systemctl --no-pager status nvidia-persistenced | head -15; "
-        "if command -v nvidia-ctk >/dev/null; then nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml 2>&1 | tail -3; fi; "
-        "nvidia-smi -L"
-    )
+    # "Driver/library version mismatch" (unattended-upgrades replaced the
+    # userspace driver, the old kernel module is still loaded) is fixed by
+    # reloading the modules, done only when no process holds /dev/nvidia*.
+    NVIDIA_REPAIR_SCRIPT = r"""
+set -x
+cat /proc/driver/nvidia/version | head -1
+if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
+  users=$(fuser /dev/nvidia* 2>/dev/null | tr -s ' ')
+  if [ -n "$users" ]; then echo "GPU still in use by: $users; not reloading"; else
+    systemctl stop nvidia-persistenced nvidia-fabricmanager 2>/dev/null
+    for m in nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem nvidia; do
+      lsmod | grep -q "^$m " && rmmod $m; done
+    modprobe nvidia && modprobe nvidia_uvm && modprobe nvidia_modeset
+    nvidia-modprobe -u -c=0 2>/dev/null
+    cat /proc/driver/nvidia/version | head -1
+  fi
+fi
+systemctl restart nvidia-persistenced || (nvidia-persistenced --verbose && sleep 2)
+ls -l /run/nvidia-persistenced/
+systemctl --no-pager status nvidia-persistenced | head -8
+if command -v nvidia-ctk >/dev/null; then nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml 2>&1 | tail -2; fi
+nvidia-smi -L
+"""
 
     def repair_nvidia_host(self) -> dict:
         image = subprocess.check_output(
