@@ -69,6 +69,10 @@ class WorkerDeployRequest(BaseModel):
 class PullImageRequest(BaseModel):
     image: str
 
+class BuildImageRequest(BaseModel):
+    name: str      # directory under the repo's images/
+    tag: str
+
 class DownloadModelRequest(BaseModel):
     model_id: str
     force: bool = False
@@ -191,6 +195,17 @@ async def list_images():
 @app.post("/api/internal/images/pull", dependencies=[Depends(require_api_key)])
 async def pull_image(req: PullImageRequest):
     return StreamingResponse(manager.pull_image_stream(req.image), media_type="text/plain")
+
+@app.post("/api/internal/images/build", dependencies=[Depends(require_api_key)])
+async def build_image(req: BuildImageRequest):
+    try:
+        return manager.start_image_build(req.name, req.tag)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/api/internal/images/build/{name}", dependencies=[Depends(require_api_key)])
+async def build_image_status(name: str):
+    return manager.image_build_status(name)
 
 @app.get("/api/internal/models", dependencies=[Depends(require_api_key)])
 async def list_hf_models():

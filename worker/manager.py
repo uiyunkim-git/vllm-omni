@@ -78,6 +78,7 @@ class WorkerManager:
         self._gpu_probe_at: float = 0.0  # monotonic time of the last per-device sweep
         self.runtime_image: str = DYNAMO_IMAGE   # updated from central's heartbeat reply
         self._image_pull: Optional[subprocess.Popen] = None
+        self._image_builds: dict = {}   # images/<name> -> running/finished docker build
         # Serializes deploy/stop state mutations. Deploys now run in worker
         # threads (asyncio.to_thread), so two concurrent deploys would race the
         # read-allocate-write of local_deployments.json and both pick the same
@@ -1131,6 +1132,46 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
                     'engine': 'dynamo' if 'ai-dynamo/' in name else 'utility',
                 })
         return images
+
+    # Engine images built on this host from the repo's images/<name>/ (mounted
+    # read-only at /app/images). A build runs detached so a dropped HTTP
+    # connection cannot kill it; poll image_build_status for its log tail.
+    IMAGES_DIR = "/app/images"
+
+    def start_image_build(self, name: str, tag: str) -> dict:
+        import re
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", name):
+            raise ValueError(f"bad image dir name: {name!r}")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?", tag):
+            raise ValueError(f"bad image tag: {tag!r}")
+        ctx = os.path.join(self.IMAGES_DIR, name)
+        if not os.path.isfile(os.path.join(ctx, "Dockerfile")):
+            raise ValueError(f"no images/{name}/Dockerfile on this worker")
+        cur = self._image_builds.get(name)
+        if cur and cur["proc"].poll() is None:
+            raise ValueError(f"images/{name} is already building")
+        log_path = os.path.join(DATA_DIR, f"image_build_{name}.log")
+        log = open(log_path, "w")
+        proc = subprocess.Popen(["docker", "build", "--progress", "plain", "-t", tag, ctx],
+                                stdout=log, stderr=subprocess.STDOUT)
+        log.close()
+        self._image_builds[name] = {"proc": proc, "tag": tag, "log": log_path, "started_at": time.time()}
+        logger.info(f"building image {tag} from images/{name}")
+        return {"name": name, "tag": tag, "status": "running"}
+
+    def image_build_status(self, name: str, tail: int = 40) -> dict:
+        b = self._image_builds.get(name)
+        if not b:
+            return {"name": name, "status": "none"}
+        rc = b["proc"].poll()
+        try:
+            with open(b["log"], errors="replace") as f:
+                lines = f.readlines()[-tail:]
+        except OSError:
+            lines = []
+        return {"name": name, "tag": b["tag"], "started_at": b["started_at"],
+                "status": "running" if rc is None else ("done" if rc == 0 else f"failed ({rc})"),
+                "log_tail": "".join(lines)}
 
     async def pull_image_stream(self, image: str):
         proc = await asyncio.create_subprocess_exec(

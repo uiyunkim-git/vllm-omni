@@ -47,6 +47,7 @@ services:
     volumes:
       - "{{ host_cache_dir }}:/root/.cache/huggingface"
 {#
+  OMNI_PRELAUNCH_HOOK (deployment env): a script in the image to run first.
   Before handing over to dynamo.vllm, make the cached snapshot's top-level
   non-weight files (config, tokenizer, LICENSE, ...) match the repo at the
   revision this host already has. Dynamo hashes every such file into the model
@@ -57,8 +58,15 @@ services:
   path) just skips the sync.
 #}
 {% set prelaunch -%}
-import os, sys
+import os, subprocess, sys
 args = sys.argv[1:]
+# Optional per-deployment setup script baked into the image (env), e.g. one
+# that builds a local model dir in the HF cache before the engine reads it.
+hook = os.environ.get("OMNI_PRELAUNCH_HOOK")
+if hook:
+    rc = subprocess.run([sys.executable, hook]).returncode
+    if rc:
+        sys.exit(f"[prelaunch] {hook} failed (exit {rc})")
 try:
     model = args[args.index("--model") + 1]
     if not os.path.isdir(model):

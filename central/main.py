@@ -828,6 +828,34 @@ async def pull_worker_image(worker_id: str, request: Request):
 
     return StreamingResponse(stream_pull(), media_type="text/plain")
 
+async def _worker_call(worker_id: str, method: str, path: str, json_body=None):
+    workers = manager.get_workers()
+    if worker_id not in workers:
+        raise HTTPException(status_code=404, detail="Worker not found")
+    w = workers[worker_id]
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.request(method, f"http://{w['host']}:{w['port']}{path}",
+                                        headers=WORKER_HEADERS, json=json_body, timeout=30.0)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    if resp.status_code == 404:
+        raise HTTPException(status_code=501, detail="Worker does not support this yet. Please update worker code.")
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text[:500])
+    return resp.json()
+
+@app.post("/api/endpoints/{worker_id}/images/build")
+async def build_worker_image(worker_id: str, request: Request):
+    """Build an engine image on that host from the repo's images/<name>/."""
+    body = await request.json()
+    return await _worker_call(worker_id, "POST", "/api/internal/images/build",
+                              {"name": body.get("name", ""), "tag": body.get("tag", "")})
+
+@app.get("/api/endpoints/{worker_id}/images/build/{name}")
+async def worker_image_build_status(worker_id: str, name: str):
+    return await _worker_call(worker_id, "GET", f"/api/internal/images/build/{name}")
+
 @app.get("/api/endpoints/{worker_id}/models")
 async def get_worker_models(worker_id: str):
     workers = manager.get_workers()

@@ -30,6 +30,7 @@ services:
       - ./worker/main.py:/app/main.py
       - ./worker/manager.py:/app/manager.py
       - ./worker/templates:/app/templates
+      - ./images:/app/images:ro
       - ./worker/data:/app/data
       - ${HOST_HF_CACHE_DIR:-/home/uiyunkim/.cache/huggingface}:${HOST_HF_CACHE_DIR:-/home/uiyunkim/.cache/huggingface}
     networks:
