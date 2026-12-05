@@ -1201,8 +1201,10 @@ if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
     ps -o pid,user,etime,rss,args -p "$(echo $users | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')" | cut -c1-220
   else
     systemctl stop nvidia-persistenced nvidia-fabricmanager 2>/dev/null
-    for m in nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem nvidia; do
-      lsmod | grep -q "^$m " && rmmod $m; done
+    # one call, retried: the container runtime's nvidia-modprobe reloads
+    # nvidia_uvm whenever a GPU container is probed in between
+    for i in 1 2 3 4 5 6; do
+      modprobe -r nvidia_peermem nvidia_uvm nvidia_drm nvidia_modeset nvidia 2>&1 && break; sleep 1; done
     lsmod | grep '^nvidia'
     modprobe nvidia && modprobe nvidia_uvm && modprobe nvidia_modeset && modprobe nvidia_drm
     nvidia-modprobe -u -c=0 2>/dev/null
