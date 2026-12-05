@@ -1193,6 +1193,8 @@ if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
   if [ -n "$(fuser /dev/nvidia* 2>/dev/null)" ] && systemctl is-active -q display-manager; then
     # only a local desktop session (gnome/Xwayland) left: stop it for the reload
     dm=1; systemctl stop display-manager; sleep 5
+    # orphaned desktop apps (e.g. firefox) can outlive the session
+    fuser -k -TERM /dev/nvidia* 2>/dev/null; sleep 5
   fi
   users=$(fuser /dev/nvidia* 2>/dev/null | tr -s ' ')
   if [ -n "$users" ]; then echo "GPU still in use; not reloading:"
