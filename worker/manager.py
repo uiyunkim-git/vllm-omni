@@ -1186,17 +1186,26 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
 set -x
 cat /proc/driver/nvidia/version | head -1
 if nvidia-smi -L 2>&1 | grep -q 'version mismatch'; then
+  want=$(modinfo -F version nvidia); lib=$(nvidia-smi 2>&1 | sed -n 's/^NVML library version: //p')
+  echo "installed module: $want, userspace: $lib"
+  if [ "$want" != "$lib" ]; then echo "installed module does not match userspace; needs a driver reinstall/reboot"; exit 3; fi
+  dm=""
+  if [ -n "$(fuser /dev/nvidia* 2>/dev/null)" ] && systemctl is-active -q display-manager; then
+    # only a local desktop session (gnome/Xwayland) left: stop it for the reload
+    dm=1; systemctl stop display-manager; sleep 5
+  fi
   users=$(fuser /dev/nvidia* 2>/dev/null | tr -s ' ')
   if [ -n "$users" ]; then echo "GPU still in use; not reloading:"
     ps -o pid,user,etime,rss,args -p "$(echo $users | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')" | cut -c1-220
-    docker ps --format '{{.Names}} {{.Image}} {{.Status}}' 2>/dev/null; else
+  else
     systemctl stop nvidia-persistenced nvidia-fabricmanager 2>/dev/null
     for m in nvidia_uvm nvidia_drm nvidia_modeset nvidia_peermem nvidia; do
       lsmod | grep -q "^$m " && rmmod $m; done
-    modprobe nvidia && modprobe nvidia_uvm && modprobe nvidia_modeset
+    modprobe nvidia && modprobe nvidia_uvm && modprobe nvidia_modeset && modprobe nvidia_drm
     nvidia-modprobe -u -c=0 2>/dev/null
     cat /proc/driver/nvidia/version | head -1
   fi
+  [ -n "$dm" ] && systemctl start display-manager
 fi
 systemctl restart nvidia-persistenced || (nvidia-persistenced --verbose && sleep 2)
 ls -l /run/nvidia-persistenced/
