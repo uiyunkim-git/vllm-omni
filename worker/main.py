@@ -207,6 +207,10 @@ async def build_image(req: BuildImageRequest):
 async def build_image_status(name: str):
     return manager.image_build_status(name)
 
+@app.post("/api/internal/host/repair_nvidia", dependencies=[Depends(require_api_key)])
+async def repair_nvidia():
+    return await asyncio.to_thread(manager.repair_nvidia_host)
+
 @app.get("/api/internal/models", dependencies=[Depends(require_api_key)])
 async def list_hf_models():
     return manager.list_hf_models()

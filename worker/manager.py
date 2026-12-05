@@ -1173,6 +1173,33 @@ print(f'\\n[✓] Done: {model_id}', flush=True)
                 "status": "running" if rc is None else ("done" if rc == 0 else f"failed ({rc})"),
                 "log_tail": "".join(lines)}
 
+    # Host-side NVIDIA repair, for hosts nobody here can SSH into. New GPU
+    # containers fail with "open /run/nvidia-persistenced/socket: no such file"
+    # once nvidia-persistenced has died on the host; running containers are
+    # unaffected. A privileged sibling container (our own image, via the docker
+    # socket) enters the host's namespaces and runs a FIXED script: restart
+    # persistenced, regenerate the CDI spec if nvidia-ctk exists, report status.
+    NVIDIA_REPAIR_SCRIPT = (
+        "set -x; "
+        "systemctl restart nvidia-persistenced || (nvidia-persistenced --verbose && sleep 2); "
+        "ls -l /run/nvidia-persistenced/; "
+        "systemctl --no-pager status nvidia-persistenced | head -15; "
+        "if command -v nvidia-ctk >/dev/null; then nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml 2>&1 | tail -3; fi; "
+        "nvidia-smi -L"
+    )
+
+    def repair_nvidia_host(self) -> dict:
+        image = subprocess.check_output(
+            ["docker", "inspect", "--format", "{{.Image}}", os.environ.get("HOSTNAME", "")],
+            text=True, timeout=15).strip()
+        r = subprocess.run(
+            ["docker", "run", "--rm", "--privileged", "--pid=host", "--net=host",
+             "--entrypoint", "nsenter", image,
+             "-t", "1", "-m", "-u", "-i", "-n", "-p", "--", "sh", "-c", self.NVIDIA_REPAIR_SCRIPT],
+            capture_output=True, text=True, timeout=180)
+        logger.info(f"nvidia host repair rc={r.returncode}")
+        return {"rc": r.returncode, "output": (r.stdout + r.stderr)[-6000:]}
+
     async def pull_image_stream(self, image: str):
         proc = await asyncio.create_subprocess_exec(
             'docker', 'pull', image,
