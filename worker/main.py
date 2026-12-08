@@ -136,6 +136,16 @@ async def self_update(req: SelfUpdateRequest = SelfUpdateRequest()):
     except Exception as e:
         raise HTTPException(status_code=409, detail=str(e))
 
+class DecommissionRequest(BaseModel):
+    force: bool = False
+
+@app.post("/api/internal/decommission", dependencies=[Depends(require_api_key)])
+async def decommission(req: DecommissionRequest = DecommissionRequest()):
+    try:
+        return await asyncio.to_thread(manager.decommission, req.force)
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
 @app.post("/api/internal/deploy", dependencies=[Depends(require_api_key)])
 async def deploy_model(req: WorkerDeployRequest):
     try:

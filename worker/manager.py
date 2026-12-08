@@ -408,6 +408,43 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
         finally:
             self._state_lock.release()
 
+    def decommission(self, force: bool = False) -> dict:
+        """Take this host out of the platform: stop the agent container for good
+        (restart policy cleared, so it stays down across reboots and daemon
+        restarts) and therefore stop heartbeating central. Run once before
+        DELETE /api/endpoints/{id} on central; otherwise the next heartbeat
+        re-registers the host as pending.
+
+        Refuses while this host still runs platform engines, unless `force`:
+        they would keep serving with no agent left to stop them. The agent
+        stops itself through a detached sibling container, the same way
+        self_update recreates it. `docker start <agent>` undoes it."""
+        if not self._state_lock.acquire(blocking=False):
+            raise RuntimeError("A deploy/stop is in progress; decommission deferred.")
+        try:
+            engines = sorted({d.get("replica_id") or d.get("id") for d in self.load_local_deployments()})
+            if engines and not force:
+                raise RuntimeError(f"engines still deployed on this host: {engines}; stop them first")
+            me = os.environ.get("HOSTNAME", "")
+            info = subprocess.check_output(
+                ["docker", "inspect", "--format", "{{.Image}} {{.Name}}", me],
+                text=True, timeout=15).split()
+            image, name = info[0], info[1].lstrip("/")
+            script = f"sleep 3; docker update --restart=no {shlex.quote(name)}; docker stop {shlex.quote(name)}"
+            subprocess.run(["docker", "rm", "-f", "vllm_omni_worker_decommission"],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            result = subprocess.run(
+                ["docker", "run", "-d", "--rm", "--name", "vllm_omni_worker_decommission",
+                 "-v", "/var/run/docker.sock:/var/run/docker.sock",
+                 "--entrypoint", "sh", image, "-c", script],
+                capture_output=True, text=True, timeout=30)
+            if result.returncode != 0:
+                raise RuntimeError(f"Failed to launch decommission: {result.stderr.strip() or result.stdout.strip()}")
+            logger.warning(f"Decommissioning: agent container {name} stops in ~3s (engines left: {engines})")
+            return {"status": "decommissioning", "agent": name, "engines_left": engines}
+        finally:
+            self._state_lock.release()
+
     def load_local_deployments(self):
         deps_file = os.path.join(DATA_DIR, "local_deployments.json")
         try:

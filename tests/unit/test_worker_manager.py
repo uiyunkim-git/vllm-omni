@@ -841,3 +841,38 @@ class TestDeleteHfModel:
     def test_not_cached_is_a_noop(self, make_manager, tmp_path, monkeypatch):
         mgr, _, _ = self._setup(make_manager, tmp_path, monkeypatch, {})
         assert mgr.delete_hf_model("org/absent")["deleted"] is False
+
+
+# ---------------------------------------------------------------------------
+# decommission: the agent stops itself for good via a sibling container
+# ---------------------------------------------------------------------------
+
+class TestDecommission:
+    def _mgr(self, make_manager, tmp_path, monkeypatch, deps):
+        mgr, fake, wm = make_manager()
+        (tmp_path / "local_deployments.json").write_text(json.dumps(deps))
+        monkeypatch.setenv("HOSTNAME", "abc123")
+        fake.check_output = lambda cmd, **kw: "sha256:img /vllm_omni_worker_1\n"
+        return mgr, fake
+
+    def test_refuses_while_engines_are_deployed(self, make_manager, tmp_path, monkeypatch):
+        mgr, fake = self._mgr(make_manager, tmp_path, monkeypatch,
+                              [{"id": "d1", "replica_id": "d1_w_0"}])
+        with pytest.raises(RuntimeError, match="d1_w_0"):
+            mgr.decommission()
+        assert not fake.ran("docker", "run")
+
+    def test_launches_sibling_that_disables_restart_and_stops_agent(
+            self, make_manager, tmp_path, monkeypatch):
+        mgr, fake = self._mgr(make_manager, tmp_path, monkeypatch, [])
+        res = mgr.decommission()
+        assert res["status"] == "decommissioning" and res["agent"] == "vllm_omni_worker_1"
+        (run,) = fake.ran("docker", "run")
+        script = run[-1]
+        assert "docker update --restart=no vllm_omni_worker_1" in script
+        assert "docker stop vllm_omni_worker_1" in script
+        assert "sha256:img" in run
+
+    def test_force_overrides_the_engine_guard(self, make_manager, tmp_path, monkeypatch):
+        mgr, fake = self._mgr(make_manager, tmp_path, monkeypatch, [{"id": "d1"}])
+        assert mgr.decommission(force=True)["engines_left"] == ["d1"]
