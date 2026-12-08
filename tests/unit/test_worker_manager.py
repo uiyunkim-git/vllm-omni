@@ -771,3 +771,73 @@ class TestLaunchInfo:
         assert r["facts"][0] == "Resolved architecture: Gemma4ForConditionalGeneration"
         assert any("GPU KV cache size: 2,111,438" in f for f in r["facts"])
         assert not any("after the end" in f for f in r["facts"])
+
+
+# ---------------------------------------------------------------------------
+# delete_hf_model: free a host's HF cache without SSH
+# ---------------------------------------------------------------------------
+
+class _InspectSubprocess(FakeSubprocess):
+    """`docker ps -q` lists ids; `docker inspect` prints name|config per id."""
+
+    def __init__(self, containers):
+        super().__init__()
+        self.containers = containers  # {name: config text}
+
+    def run(self, cmd, **kwargs):
+        self.commands.append(list(cmd))
+        if cmd[:3] == ["docker", "ps", "-q"]:
+            out = "\n".join(f"id{i}" for i in range(len(self.containers)))
+        elif cmd[:2] == ["docker", "inspect"]:
+            out = "\n".join(f"/{n}|{c}" for n, c in self.containers.items())
+        else:
+            out = ""
+        return real_subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+
+class TestDeleteHfModel:
+    MODEL = "Qwen/Qwen3-Embedding-8B"
+
+    def _setup(self, make_manager, tmp_path, monkeypatch, containers):
+        mgr, _, wm = make_manager()
+        fake = _InspectSubprocess(containers)
+        monkeypatch.setattr(wm, "subprocess", fake)
+        monkeypatch.setattr(wm, "HOST_HF_CACHE_DIR", str(tmp_path / "hf"))
+        monkeypatch.setattr(wm, "_download_jobs", {})
+        folder = tmp_path / "hf" / "hub" / "models--Qwen--Qwen3-Embedding-8B" / "blobs"
+        folder.mkdir(parents=True)
+        (folder / "abc.incomplete").write_bytes(b"x" * 1024)
+        return mgr, wm, folder.parent
+
+    def test_deletes_partial_download(self, make_manager, tmp_path, monkeypatch):
+        mgr, _, path = self._setup(make_manager, tmp_path, monkeypatch,
+                                   {"unrelated": '["serve","other/model"]'})
+        res = mgr.delete_hf_model(self.MODEL)
+        assert res["deleted"] is True
+        assert not path.exists()
+
+    def test_refuses_while_a_container_uses_it(self, make_manager, tmp_path, monkeypatch):
+        mgr, _, path = self._setup(make_manager, tmp_path, monkeypatch,
+                                   {"dynamo_x": f'["--model","{self.MODEL}"]'})
+        with pytest.raises(RuntimeError, match="dynamo_x"):
+            mgr.delete_hf_model(self.MODEL)
+        assert path.exists()
+
+    def test_refuses_while_its_download_runs(self, make_manager, tmp_path, monkeypatch):
+        mgr, wm, path = self._setup(make_manager, tmp_path, monkeypatch, {})
+        job = type("J", (), {"job_id": "j1", "model_id": self.MODEL, "status": "running"})()
+        wm._download_jobs["j1"] = job
+        with pytest.raises(RuntimeError, match="j1"):
+            mgr.delete_hf_model(self.MODEL)
+        assert path.exists()
+
+    @pytest.mark.parametrize("bad", ["", "noslash", "../etc", "/abs/path", "a/../../b"])
+    def test_rejects_non_repo_ids(self, make_manager, tmp_path, monkeypatch, bad):
+        mgr, _, path = self._setup(make_manager, tmp_path, monkeypatch, {})
+        with pytest.raises(ValueError):
+            mgr.delete_hf_model(bad)
+        assert path.exists()
+
+    def test_not_cached_is_a_noop(self, make_manager, tmp_path, monkeypatch):
+        mgr, _, _ = self._setup(make_manager, tmp_path, monkeypatch, {})
+        assert mgr.delete_hf_model("org/absent")["deleted"] is False

@@ -938,6 +938,48 @@ printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTR
             logger.error(f"Failed to list HF models: {e}")
         return sorted(models, key=lambda x: x['repo_id'])
 
+    def delete_hf_model(self, model_id: str) -> dict:
+        """Remove one model's folder from this host's HF cache, partial
+        downloads included (their *.incomplete blobs live in the same folder).
+
+        Refuses while a running container on this host references the model,
+        or while a download job for it is still running: deleting under a
+        live engine or an active writer would corrupt either. There is no
+        other way to free a remote host's disk without SSH."""
+        if not model_id or '/' not in model_id or '..' in model_id or model_id.startswith('/'):
+            raise ValueError(f"not a Hugging Face repo id: {model_id!r}")
+        folder = 'models--' + model_id.replace('/', '--')
+        path = os.path.join(HOST_HF_CACHE_DIR, 'hub', folder)
+        if not os.path.isdir(path):
+            return {"model_id": model_id, "deleted": False, "reason": "not cached"}
+
+        busy = [j.job_id for j in _download_jobs.values()
+                if j.model_id == model_id and j.status == "running"]
+        if busy:
+            raise RuntimeError(f"download job(s) {busy} for {model_id} still running")
+
+        ids = subprocess.run(['docker', 'ps', '-q'], capture_output=True,
+                             text=True, timeout=30).stdout.split()
+        users = []
+        if ids:
+            out = subprocess.run(
+                ['docker', 'inspect', '--format',
+                 '{{.Name}}|{{json .Config.Cmd}}{{json .Config.Entrypoint}}{{json .Config.Env}}'] + ids,
+                capture_output=True, text=True, timeout=60).stdout
+            for line in out.splitlines():
+                name, _, cfg = line.partition('|')
+                if model_id in cfg or folder in cfg:
+                    users.append(name.lstrip('/'))
+        if users:
+            raise RuntimeError(f"{model_id} is used by running container(s): {users}")
+
+        before = shutil.disk_usage(HOST_HF_CACHE_DIR).free
+        shutil.rmtree(path)
+        freed = shutil.disk_usage(HOST_HF_CACHE_DIR).free - before
+        logger.info(f"deleted {path} ({freed >> 20} MiB freed)")
+        return {"model_id": model_id, "deleted": True, "freed_mib": freed >> 20,
+                "free_mib": shutil.disk_usage(HOST_HF_CACHE_DIR).free >> 20}
+
     def start_download_job(self, model_id: str, force: bool = False) -> str:
         job_id = uuid.uuid4().hex[:8]
         job = DownloadJob(job_id, model_id, force=force)

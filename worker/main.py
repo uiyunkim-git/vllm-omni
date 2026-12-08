@@ -220,6 +220,15 @@ async def download_model(req: DownloadModelRequest):
     job_id = manager.start_download_job(req.model_id, force=req.force)
     return {"job_id": job_id}
 
+@app.post("/api/internal/models/delete", dependencies=[Depends(require_api_key)])
+async def delete_model(req: DownloadModelRequest):
+    try:
+        return await asyncio.to_thread(manager.delete_hf_model, req.model_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
 @app.get("/api/internal/models/jobs", dependencies=[Depends(require_api_key)])
 async def list_model_jobs():
     return manager.list_download_jobs()
