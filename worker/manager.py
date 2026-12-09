@@ -379,6 +379,12 @@ touch {lock}
 cd {rd}
 export PWD={rd}
 git fetch --prune origin {branch_q}
+# The checkout may double as someone's working copy (neuron: the fleet session
+# edits it in place). checkout -f / reset --hard would wipe uncommitted work.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "refusing to update: uncommitted changes in {rd}" >&2
+  exit 1
+fi
 git checkout -f {branch_q}
 git reset --hard origin/{branch_q}
 NEWSHA=$(git rev-parse HEAD)
@@ -386,6 +392,9 @@ SUBTREE=$(git rev-parse HEAD:worker || echo "")
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 docker compose --project-directory {rd} -f {rd}/docker-compose.worker.yml up -d --build worker
 printf '{{"commit":"%s","subtree":"%s","updated_at":"%s"}}\\n' "$NEWSHA" "$SUBTREE" "$TS" > {vfile}
+# git ran as root here; hand its files back so the checkout's owner can still
+# fetch and commit.
+chown -R "$(stat -c %u:%g {rd})" "$(git rev-parse --absolute-git-dir)" || true
 """
             cmd = [
                 "docker", "run", "-d", "--rm", "--name", updater_name,

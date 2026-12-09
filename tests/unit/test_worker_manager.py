@@ -876,3 +876,27 @@ class TestDecommission:
     def test_force_overrides_the_engine_guard(self, make_manager, tmp_path, monkeypatch):
         mgr, fake = self._mgr(make_manager, tmp_path, monkeypatch, [{"id": "d1"}])
         assert mgr.decommission(force=True)["engines_left"] == ["d1"]
+
+
+class TestSelfUpdateScript:
+    def _script(self, make_manager, monkeypatch):
+        mgr, fake, wm = make_manager()
+        monkeypatch.setattr(wm, "HOST_REPO_DIR", "/repo")
+        monkeypatch.setattr(wm, "HOST_GIT_DIR", "")
+        fake.check_output = lambda cmd, **kw: "sha256:img"
+        mgr.self_update("main")
+        (run,) = fake.ran("docker", "run")
+        return run[-1]
+
+    def test_refuses_to_reset_a_dirty_checkout(self, make_manager, monkeypatch):
+        s = self._script(make_manager, monkeypatch)
+        guard = s.index("git status --porcelain --untracked-files=no")
+        assert guard < s.index("git checkout -f") < s.index("git reset --hard")
+
+    def test_hands_git_dir_back_to_the_repo_owner(self, make_manager, monkeypatch):
+        s = self._script(make_manager, monkeypatch)
+        assert 'chown -R "$(stat -c %u:%g /repo)"' in s
+
+    def test_script_is_valid_shell(self, make_manager, monkeypatch):
+        s = self._script(make_manager, monkeypatch)
+        assert real_subprocess.run(["sh", "-n", "-c", s]).returncode == 0

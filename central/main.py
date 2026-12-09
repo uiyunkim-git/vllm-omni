@@ -1099,8 +1099,41 @@ async def health_check_loop():
             logging.error(f"Error in health check loop: {e}")
         await asyncio.sleep(10)
 
+def has_default_route(route_table: str = "/proc/net/route") -> bool:
+    """True when this network namespace has a default route (destination 0)."""
+    try:
+        with open(route_table) as f:
+            next(f, None)  # header
+            return any(line.split()[1:2] == ["00000000"] for line in f)
+    except OSError:
+        return True  # can't tell: never kill the process on a read error
+
+
+NETNS_CHECK_PERIOD_S = 30
+NETNS_MISSES_BEFORE_EXIT = 2
+
+
+async def netns_watchdog_loop():
+    """central runs with network_mode service:tailscale. If the tailscale
+    container restarts after central started, central is left in the dead
+    namespace with only `lo` (2026-12-08: 4h with every worker offline and
+    :8080 dead). Exit so the restart policy re-attaches us to the live one."""
+    misses = 0
+    while True:
+        await asyncio.sleep(NETNS_CHECK_PERIOD_S)
+        if has_default_route():
+            misses = 0
+            continue
+        misses += 1
+        logger.error(f"no default route (orphaned network namespace?), {misses}/{NETNS_MISSES_BEFORE_EXIT}")
+        if misses >= NETNS_MISSES_BEFORE_EXIT:
+            logger.critical("exiting so docker restarts central inside the live tailscale namespace")
+            os._exit(1)
+
+
 @app.on_event("startup")
 async def startup_event():
+    asyncio.create_task(netns_watchdog_loop())
     asyncio.create_task(health_check_loop())
     asyncio.create_task(_scrape_loop())
     asyncio.create_task(manager.auto_update_loop())
