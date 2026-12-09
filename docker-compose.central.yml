@@ -4,6 +4,8 @@ services:
   tailscale:
     image: tailscale/tailscale:latest
     container_name: vllm_omni_tailscale
+    mem_limit: 1g
+    memswap_limit: 1g  # == mem_limit: never swapped out
     hostname: vllm-omni-proxy
     restart: unless-stopped
     env_file: .env.central
@@ -53,6 +55,8 @@ services:
   etcd:
     image: quay.io/coreos/etcd:v3.5.21
     container_name: vllm_omni_etcd
+    mem_limit: 2g
+    memswap_limit: 2g  # == mem_limit: never swapped out
     restart: unless-stopped
     command: >
       /usr/local/bin/etcd
@@ -62,6 +66,19 @@ services:
       --advertise-client-urls http://143.248.74.105:2379
       --listen-peer-urls http://0.0.0.0:2380
       --auto-compaction-retention 1h
+      --unsafe-no-fsync
+    # It holds only worker leases, so durability is worthless here, but its WAL
+    # fsync shares neuron's root disk with training jobs. On 2026-12-09 that
+    # disk stalled for ~3 min, etcd lost leadership checks, every worker on
+    # every host lost its lease and exited: a full outage. No fsync, plus
+    # first claim on CPU and IO, keeps it answering under load. The real
+    # killer was swap: under host memory pressure etcd's pages were swapped
+    # out and every request waited on swap-in ("apply request took 59s").
+    # memswap_limit == mem_limit (here and on the other ingress services)
+    # keeps them resident; that is what ended the 2026-12-09 outage.
+    cpu_shares: 8192
+    blkio_config:
+      weight: 1000
     ports:
       - "2379:2379"
     volumes:
@@ -83,6 +100,8 @@ services:
     # workers move to 1.6.2 only when they are redeployed.
     image: ${DYNAMO_IMAGE:-nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2}
     container_name: vllm_omni_dynamo_frontend
+    mem_limit: 16g
+    memswap_limit: 16g  # == mem_limit: never swapped out
     restart: unless-stopped
     depends_on:
       - etcd
@@ -124,6 +143,8 @@ services:
   dynamo_frontend_anthropic:
     image: ${DYNAMO_IMAGE:-nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2}
     container_name: vllm_omni_dynamo_frontend_anthropic
+    mem_limit: 16g
+    memswap_limit: 16g  # == mem_limit: never swapped out
     restart: unless-stopped
     depends_on:
       - etcd
@@ -151,6 +172,8 @@ services:
   gateway:
     image: caddy:2-alpine
     container_name: vllm_omni_gateway
+    mem_limit: 2g
+    memswap_limit: 2g  # == mem_limit: never swapped out
     restart: unless-stopped
     depends_on:
       - dynamo_frontend
