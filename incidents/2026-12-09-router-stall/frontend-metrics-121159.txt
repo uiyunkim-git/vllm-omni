@@ -1,0 +1,1842 @@
+# HELP dynamo_frontend_active_requests Number of requests currently being handled by the frontend, from HTTP handler entry to response completion
+# TYPE dynamo_frontend_active_requests gauge
+dynamo_frontend_active_requests{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_active_requests{model="openai/gpt-oss-120b"} 16964
+dynamo_frontend_active_requests{model="unknown_model"} 0
+# HELP dynamo_frontend_audio_per_request Number of audio_url content parts per request
+# TYPE dynamo_frontend_audio_per_request histogram
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="1"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="2"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="3"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="4"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="5"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="6"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="7"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="8"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="9"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="10"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="20"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="30"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="40"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="50"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_audio_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_audio_per_request_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_audio_per_request_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="0"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="1"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="2"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="3"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="4"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="5"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="6"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="7"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="8"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="9"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="10"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="20"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="30"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="40"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="50"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="100"} 907478
+dynamo_frontend_audio_per_request_bucket{model="openai/gpt-oss-120b",le="+Inf"} 907478
+dynamo_frontend_audio_per_request_sum{model="openai/gpt-oss-120b"} 0
+dynamo_frontend_audio_per_request_count{model="openai/gpt-oss-120b"} 907478
+# HELP dynamo_frontend_awaiting_first_token_requests Admitted requests awaiting their first output token; endpoints that do not emit tokens remain here until completion
+# TYPE dynamo_frontend_awaiting_first_token_requests gauge
+dynamo_frontend_awaiting_first_token_requests{model="Qwen/Qwen3-Embedding-0.6B"} 0
+dynamo_frontend_awaiting_first_token_requests{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_awaiting_first_token_requests{model="openai/gpt-oss-120b"} 13632
+dynamo_frontend_awaiting_first_token_requests{model="openai/gpt-oss-120b-low"} 0
+dynamo_frontend_awaiting_first_token_requests{model="unknown_model"} 0
+# HELP dynamo_frontend_cached_tokens Number of cached tokens (prefix cache hits) per request
+# TYPE dynamo_frontend_cached_tokens histogram
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="210"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="430"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="870"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="1800"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="3600"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="7400"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="15000"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="31000"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="63000"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="130000"} 0
+dynamo_frontend_cached_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_cached_tokens_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_cached_tokens_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="0"} 64
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="100"} 99
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="210"} 9768
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="430"} 895400
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="870"} 896620
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="1800"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="3600"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="7400"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="15000"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="31000"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="63000"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="130000"} 896667
+dynamo_frontend_cached_tokens_bucket{model="openai/gpt-oss-120b",le="+Inf"} 896667
+dynamo_frontend_cached_tokens_sum{model="openai/gpt-oss-120b"} 229349568
+dynamo_frontend_cached_tokens_count{model="openai/gpt-oss-120b"} 896667
+# HELP dynamo_frontend_detokenize_token_count Total tokens detokenized
+# TYPE dynamo_frontend_detokenize_token_count counter
+dynamo_frontend_detokenize_token_count 191650703
+# HELP dynamo_frontend_detokenize_total_us Cumulative detokenization time (microseconds)
+# TYPE dynamo_frontend_detokenize_total_us counter
+dynamo_frontend_detokenize_total_us 898725307
+# HELP dynamo_frontend_disconnected_clients Number of disconnected clients
+# TYPE dynamo_frontend_disconnected_clients gauge
+dynamo_frontend_disconnected_clients 154483
+# HELP dynamo_frontend_embedding_latency_seconds End-to-end latency of /v1/embeddings requests, in seconds. Distinct from request_duration_seconds so the bucket range can cover sub-second pooling-model inference.
+# TYPE dynamo_frontend_embedding_latency_seconds histogram
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.002"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.0041"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.0084"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.017"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.035"} 0
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.07"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.14"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.29"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.59"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="1.2"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="2.4"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="4.9"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="10"} 1
+dynamo_frontend_embedding_latency_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 1
+dynamo_frontend_embedding_latency_seconds_sum{model="Qwen/Qwen3-Embedding-8B"} 0.065721132
+dynamo_frontend_embedding_latency_seconds_count{model="Qwen/Qwen3-Embedding-8B"} 1
+# HELP dynamo_frontend_event_loop_delay_seconds Event loop delay canary: drift from 10ms sleep (seconds)
+# TYPE dynamo_frontend_event_loop_delay_seconds histogram
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0"} 0
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.001"} 231968
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.005"} 621394
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.01"} 629761
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.025"} 632306
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.05"} 632726
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.1"} 632780
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.25"} 632791
+dynamo_frontend_event_loop_delay_seconds_bucket{le="0.5"} 632796
+dynamo_frontend_event_loop_delay_seconds_bucket{le="1"} 632797
+dynamo_frontend_event_loop_delay_seconds_bucket{le="+Inf"} 632797
+dynamo_frontend_event_loop_delay_seconds_sum 887.9295228100177
+dynamo_frontend_event_loop_delay_seconds_count 632797
+# HELP dynamo_frontend_event_loop_stall_total Number of event loop stalls (delay > 5ms)
+# TYPE dynamo_frontend_event_loop_stall_total counter
+dynamo_frontend_event_loop_stall_total 11403
+# HELP dynamo_frontend_failures_total Total number of terminal semantic request failures
+# TYPE dynamo_frontend_failures_total counter
+dynamo_frontend_failures_total{class="InvalidRequest",reason="request.invalid"} 23
+dynamo_frontend_failures_total{class="NotFound",reason="request.not_found"} 509
+# HELP dynamo_frontend_image_tokens_per_request Calculated image-placeholder token count per image-bearing request; recorded from the response path only when every image resolves and processor overrides are absent
+# TYPE dynamo_frontend_image_tokens_per_request histogram
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="4"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="8"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="16"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="32"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="64"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="128"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="256"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="512"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="1024"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="2048"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="4096"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="8192"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="16384"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="32768"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="65536"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_image_tokens_per_request_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_image_tokens_per_request_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="4"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="8"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="16"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="32"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="64"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="128"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="256"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="512"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="1024"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="2048"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="4096"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="8192"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="16384"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="32768"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="65536"} 0
+dynamo_frontend_image_tokens_per_request_bucket{model="openai/gpt-oss-120b",le="+Inf"} 0
+dynamo_frontend_image_tokens_per_request_sum{model="openai/gpt-oss-120b"} 0
+dynamo_frontend_image_tokens_per_request_count{model="openai/gpt-oss-120b"} 0
+# HELP dynamo_frontend_images_per_request Number of image_url content parts per request
+# TYPE dynamo_frontend_images_per_request histogram
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="1"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="2"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="3"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="4"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="5"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="6"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="7"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="8"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="9"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="10"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="20"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="30"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="40"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="50"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_images_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_images_per_request_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_images_per_request_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="0"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="1"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="2"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="3"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="4"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="5"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="6"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="7"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="8"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="9"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="10"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="20"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="30"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="40"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="50"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="100"} 907478
+dynamo_frontend_images_per_request_bucket{model="openai/gpt-oss-120b",le="+Inf"} 907478
+dynamo_frontend_images_per_request_sum{model="openai/gpt-oss-120b"} 0
+dynamo_frontend_images_per_request_count{model="openai/gpt-oss-120b"} 907478
+# HELP dynamo_frontend_inflight_input_tokens Known prompt tokens in inflight requests by state; non-token endpoints remain awaiting_first_token until completion
+# TYPE dynamo_frontend_inflight_input_tokens gauge
+dynamo_frontend_inflight_input_tokens{model="Qwen/Qwen3-Embedding-0.6B",state="awaiting_first_token"} 0
+dynamo_frontend_inflight_input_tokens{model="Qwen/Qwen3-Embedding-0.6B",state="generating"} 0
+dynamo_frontend_inflight_input_tokens{model="Qwen/Qwen3-Embedding-8B",state="awaiting_first_token"} 0
+dynamo_frontend_inflight_input_tokens{model="Qwen/Qwen3-Embedding-8B",state="generating"} 0
+dynamo_frontend_inflight_input_tokens{model="openai/gpt-oss-120b",state="awaiting_first_token"} 8085860
+dynamo_frontend_inflight_input_tokens{model="openai/gpt-oss-120b",state="generating"} 2023145
+dynamo_frontend_inflight_input_tokens{model="openai/gpt-oss-120b-low",state="awaiting_first_token"} 0
+dynamo_frontend_inflight_input_tokens{model="openai/gpt-oss-120b-low",state="generating"} 0
+dynamo_frontend_inflight_input_tokens{model="unknown_model",state="awaiting_first_token"} 0
+dynamo_frontend_inflight_input_tokens{model="unknown_model",state="generating"} 0
+# HELP dynamo_frontend_inflight_requests Number of inflight requests
+# TYPE dynamo_frontend_inflight_requests gauge
+dynamo_frontend_inflight_requests{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_inflight_requests{model="openai/gpt-oss-120b"} 16964
+dynamo_frontend_inflight_requests{model="unknown_model"} 0
+# HELP dynamo_frontend_input_sequence_tokens Input sequence length in tokens
+# TYPE dynamo_frontend_input_sequence_tokens histogram
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="210"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="430"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="870"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="1800"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="3600"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="7400"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="15000"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="31000"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="63000"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="130000"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_input_sequence_tokens_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_input_sequence_tokens_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="0"} 0
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="100"} 31
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="210"} 31
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="430"} 160078
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="870"} 889547
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="1800"} 907384
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="3600"} 907475
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="7400"} 907476
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="15000"} 907476
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="31000"} 907476
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="63000"} 907476
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="130000"} 907476
+dynamo_frontend_input_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="+Inf"} 907476
+dynamo_frontend_input_sequence_tokens_sum{model="openai/gpt-oss-120b"} 508476325
+dynamo_frontend_input_sequence_tokens_count{model="openai/gpt-oss-120b"} 907476
+# HELP dynamo_frontend_input_tokens_total Total known input tokens of admitted requests
+# TYPE dynamo_frontend_input_tokens_total counter
+dynamo_frontend_input_tokens_total{model="Qwen/Qwen3-Embedding-0.6B"} 0
+dynamo_frontend_input_tokens_total{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_input_tokens_total{model="openai/gpt-oss-120b"} 597955816
+dynamo_frontend_input_tokens_total{model="openai/gpt-oss-120b-low"} 0
+dynamo_frontend_input_tokens_total{model="unknown_model"} 0
+# HELP dynamo_frontend_inter_token_latency_seconds Inter-token latency in seconds
+# TYPE dynamo_frontend_inter_token_latency_seconds histogram
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0"} 0
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.0018"} 1376518
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.0033"} 1487318
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.0059"} 2835898
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.011"} 21081940
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.02"} 42654938
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.035"} 55008657
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.064"} 79428389
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.12"} 138921800
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.21"} 169903017
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.38"} 184483631
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="0.69"} 191602272
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="1.2"} 191921585
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="2.3"} 191924789
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="4.1"} 191924791
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="7.4"} 191924806
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="13"} 191924806
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="24"} 191924806
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="44"} 191924806
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="80"} 191924806
+dynamo_frontend_inter_token_latency_seconds_bucket{model="openai/gpt-oss-120b",le="+Inf"} 191924807
+dynamo_frontend_inter_token_latency_seconds_sum{model="openai/gpt-oss-120b"} 20645293.48972051
+dynamo_frontend_inter_token_latency_seconds_count{model="openai/gpt-oss-120b"} 191924807
+# HELP dynamo_frontend_metrics_start_time_seconds Time when frontend metrics were first initialized in this process, in Unix seconds
+# TYPE dynamo_frontend_metrics_start_time_seconds gauge
+dynamo_frontend_metrics_start_time_seconds 1796811100.899389
+# HELP dynamo_frontend_model_cancellation_total Total number of request cancellations
+# TYPE dynamo_frontend_model_cancellation_total counter
+dynamo_frontend_model_cancellation_total{endpoint="chat_completions",model="openai/gpt-oss-120b",request_type="unary"} 154483
+# HELP dynamo_frontend_model_context_length Maximum context length in tokens for a worker serving the model
+# TYPE dynamo_frontend_model_context_length gauge
+dynamo_frontend_model_context_length{model="Qwen/Qwen3-Embedding-0.6B"} 32768
+dynamo_frontend_model_context_length{model="Qwen/Qwen3-Embedding-8B"} 40960
+dynamo_frontend_model_context_length{model="openai/gpt-oss-120b"} 131072
+dynamo_frontend_model_context_length{model="openai/gpt-oss-120b-low"} 131072
+# HELP dynamo_frontend_model_kv_cache_block_size KV cache block size in tokens for a worker serving the model
+# TYPE dynamo_frontend_model_kv_cache_block_size gauge
+dynamo_frontend_model_kv_cache_block_size{model="Qwen/Qwen3-Embedding-0.6B"} 16
+dynamo_frontend_model_kv_cache_block_size{model="Qwen/Qwen3-Embedding-8B"} 16
+dynamo_frontend_model_kv_cache_block_size{model="openai/gpt-oss-120b"} 64
+dynamo_frontend_model_kv_cache_block_size{model="openai/gpt-oss-120b-low"} 64
+# HELP dynamo_frontend_model_max_num_batched_tokens Maximum number of batched tokens for a worker serving the model
+# TYPE dynamo_frontend_model_max_num_batched_tokens gauge
+dynamo_frontend_model_max_num_batched_tokens{model="Qwen/Qwen3-Embedding-0.6B"} 2048
+dynamo_frontend_model_max_num_batched_tokens{model="Qwen/Qwen3-Embedding-8B"} 40960
+dynamo_frontend_model_max_num_batched_tokens{model="openai/gpt-oss-120b"} 8192
+dynamo_frontend_model_max_num_batched_tokens{model="openai/gpt-oss-120b-low"} 2048
+# HELP dynamo_frontend_model_max_num_seqs Maximum number of sequences for a worker serving the model
+# TYPE dynamo_frontend_model_max_num_seqs gauge
+dynamo_frontend_model_max_num_seqs{model="Qwen/Qwen3-Embedding-0.6B"} 256
+dynamo_frontend_model_max_num_seqs{model="Qwen/Qwen3-Embedding-8B"} 256
+dynamo_frontend_model_max_num_seqs{model="openai/gpt-oss-120b"} 1024
+dynamo_frontend_model_max_num_seqs{model="openai/gpt-oss-120b-low"} 256
+# HELP dynamo_frontend_model_migration_duration_seconds Time from detecting a migratable failure until recovery, terminal failure, or cancellation
+# TYPE dynamo_frontend_model_migration_duration_seconds histogram
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.01"} 35
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.025"} 177
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.05"} 446
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.1"} 1018
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.25"} 2821
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="0.5"} 6520
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="1"} 9736
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="2.5"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="5"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="10"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="20"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="40"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="60"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success",le="+Inf"} 9789
+dynamo_frontend_model_migration_duration_seconds_sum{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success"} 4184.862953630011
+dynamo_frontend_model_migration_duration_seconds_count{migration_type="new_request",model="openai/gpt-oss-120b",outcome="success"} 9789
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.01"} 0
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.025"} 0
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.05"} 0
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.1"} 0
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.25"} 0
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="0.5"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="1"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="2.5"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="5"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="10"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="20"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="40"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="60"} 1
+dynamo_frontend_model_migration_duration_seconds_bucket{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success",le="+Inf"} 1
+dynamo_frontend_model_migration_duration_seconds_sum{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success"} 0.428782809
+dynamo_frontend_model_migration_duration_seconds_count{migration_type="ongoing_request",model="openai/gpt-oss-120b",outcome="success"} 1
+# HELP dynamo_frontend_model_migration_limit Maximum number of request migrations allowed for the model
+# TYPE dynamo_frontend_model_migration_limit gauge
+dynamo_frontend_model_migration_limit{model="Qwen/Qwen3-Embedding-0.6B"} 0
+dynamo_frontend_model_migration_limit{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_model_migration_limit{model="openai/gpt-oss-120b"} 0
+dynamo_frontend_model_migration_limit{model="openai/gpt-oss-120b-low"} 0
+# HELP dynamo_frontend_model_migration_total Total number of request migrations due to worker unavailability
+# TYPE dynamo_frontend_model_migration_total counter
+dynamo_frontend_model_migration_total{migration_type="new_request",model="openai/gpt-oss-120b"} 9789
+dynamo_frontend_model_migration_total{migration_type="ongoing_request",model="openai/gpt-oss-120b"} 1
+# HELP dynamo_frontend_model_ready Whether the frontend can route at least one inference request for the model (1 = ready, 0 = not ready)
+# TYPE dynamo_frontend_model_ready gauge
+dynamo_frontend_model_ready{model="Qwen/Qwen3-Embedding-0.6B"} 1
+dynamo_frontend_model_ready{model="Qwen/Qwen3-Embedding-8B"} 1
+dynamo_frontend_model_ready{model="openai/gpt-oss-120b"} 1
+dynamo_frontend_model_ready{model="openai/gpt-oss-120b-low"} 1
+# HELP dynamo_frontend_model_total_kv_blocks Total KV cache blocks available for a worker serving the model
+# TYPE dynamo_frontend_model_total_kv_blocks gauge
+dynamo_frontend_model_total_kv_blocks{model="Qwen/Qwen3-Embedding-0.6B"} 6066
+dynamo_frontend_model_total_kv_blocks{model="Qwen/Qwen3-Embedding-8B"} 4629
+dynamo_frontend_model_total_kv_blocks{model="openai/gpt-oss-120b"} 16795
+dynamo_frontend_model_total_kv_blocks{model="openai/gpt-oss-120b-low"} 3255
+# HELP dynamo_frontend_output_sequence_tokens Output sequence length in tokens
+# TYPE dynamo_frontend_output_sequence_tokens histogram
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="0"} 0
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="100"} 2162
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="210"} 410577
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="430"} 904048
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="880"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="1800"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="3700"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="7600"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="16000"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="32000"} 904144
+dynamo_frontend_output_sequence_tokens_bucket{model="openai/gpt-oss-120b",le="+Inf"} 904144
+dynamo_frontend_output_sequence_tokens_sum{model="openai/gpt-oss-120b"} 192547366
+dynamo_frontend_output_sequence_tokens_count{model="openai/gpt-oss-120b"} 904144
+# HELP dynamo_frontend_output_tokens_total Total number of output tokens generated (updates in real-time)
+# TYPE dynamo_frontend_output_tokens_total counter
+dynamo_frontend_output_tokens_total{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_output_tokens_total{model="openai/gpt-oss-120b"} 192830194
+dynamo_frontend_output_tokens_total{model="unknown_model"} 0
+# HELP dynamo_frontend_queued_requests Number of requests in HTTP processing queue
+# TYPE dynamo_frontend_queued_requests gauge
+dynamo_frontend_queued_requests{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_queued_requests{model="openai/gpt-oss-120b"} 13631
+# HELP dynamo_frontend_request_duration_seconds Duration of LLM requests
+# TYPE dynamo_frontend_request_duration_seconds histogram
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="2"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="4"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="8"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="16"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="32"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="64"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="130"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="260"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="510"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 1
+dynamo_frontend_request_duration_seconds_sum{model="Qwen/Qwen3-Embedding-8B"} 0.066019411
+dynamo_frontend_request_duration_seconds_count{model="Qwen/Qwen3-Embedding-8B"} 1
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="0"} 0
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="2"} 137
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="4"} 1797
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="8"} 5131
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="16"} 32369
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="32"} 861962
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="64"} 900778
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="130"} 935034
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="260"} 950552
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="510"} 954973
+dynamo_frontend_request_duration_seconds_bucket{model="openai/gpt-oss-120b",le="+Inf"} 1051028
+dynamo_frontend_request_duration_seconds_sum{model="openai/gpt-oss-120b"} 108786198.3009187
+dynamo_frontend_request_duration_seconds_count{model="openai/gpt-oss-120b"} 1051028
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="0"} 0
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="2"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="4"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="8"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="16"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="32"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="64"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="130"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="260"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="510"} 509
+dynamo_frontend_request_duration_seconds_bucket{model="unknown_model",le="+Inf"} 509
+dynamo_frontend_request_duration_seconds_sum{model="unknown_model"} 0.03969588299999995
+dynamo_frontend_request_duration_seconds_count{model="unknown_model"} 509
+# HELP dynamo_frontend_requests_started_total Total number of LLM requests accepted by the frontend handler
+# TYPE dynamo_frontend_requests_started_total counter
+dynamo_frontend_requests_started_total{endpoint="chat_completions",model="openai/gpt-oss-120b",request_type="unary"} 1067992
+dynamo_frontend_requests_started_total{endpoint="chat_completions",model="unknown_model",request_type="unary"} 509
+dynamo_frontend_requests_started_total{endpoint="embeddings",model="Qwen/Qwen3-Embedding-8B",request_type="unary"} 1
+# HELP dynamo_frontend_requests_total Total number of LLM requests processed
+# TYPE dynamo_frontend_requests_total counter
+dynamo_frontend_requests_total{endpoint="chat_completions",error_type="",model="openai/gpt-oss-120b",request_type="unary",status="success"} 896623
+dynamo_frontend_requests_total{endpoint="chat_completions",error_type="cancelled",model="openai/gpt-oss-120b",request_type="unary",status="error"} 154405
+dynamo_frontend_requests_total{endpoint="chat_completions",error_type="not_found",model="unknown_model",request_type="unary",status="error"} 509
+dynamo_frontend_requests_total{endpoint="embeddings",error_type="",model="Qwen/Qwen3-Embedding-8B",request_type="unary",status="success"} 1
+# HELP dynamo_frontend_router_worker_state Current router state of a discovered worker (1 = current state)
+# TYPE dynamo_frontend_router_worker_state gauge
+dynamo_frontend_router_worker_state{model="Qwen/Qwen3-Embedding-0.6B",reason="none",router_worker_id="9196810419739619011",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-0-6b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="Qwen/Qwen3-Embedding-8B",reason="none",router_worker_id="9196810419739619036",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-8b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="openai/gpt-oss-120b",reason="none",router_worker_id="9196810419739620534",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="openai/gpt-oss-120b",reason="none",router_worker_id="9196810419739620536",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="openai/gpt-oss-120b",reason="none",router_worker_id="9196810419739620539",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="openai/gpt-oss-120b",reason="none",router_worker_id="9196810419739620541",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 1
+dynamo_frontend_router_worker_state{model="openai/gpt-oss-120b-low",reason="none",router_worker_id="9196810419739619133",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b-low",worker_type="decode"} 1
+# HELP dynamo_frontend_router_workers Number of discovered workers by current router state (not DP ranks)
+# TYPE dynamo_frontend_router_workers gauge
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-0.6B",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-0-6b",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-0.6B",state="discovered",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-0-6b",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-0.6B",state="excluded",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-0-6b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-0.6B",state="pending",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-0-6b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-8B",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-8b",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-8B",state="discovered",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-8b",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-8B",state="excluded",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-8b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="Qwen/Qwen3-Embedding-8B",state="pending",target_component="backend",target_endpoint="generate",target_namespace="dynamo-qwen-qwen3-embedding-8b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 4
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b",state="discovered",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 4
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b",state="excluded",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b",state="pending",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b-low",state="available",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b-low",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b-low",state="discovered",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b-low",worker_type="decode"} 1
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b-low",state="excluded",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b-low",worker_type="decode"} 0
+dynamo_frontend_router_workers{model="openai/gpt-oss-120b-low",state="pending",target_component="backend",target_endpoint="generate",target_namespace="dynamo-openai-gpt-oss-120b-low",worker_type="decode"} 0
+# HELP dynamo_frontend_stage_duration_seconds Pipeline stage duration (seconds)
+# TYPE dynamo_frontend_stage_duration_seconds histogram
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.0001"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.0005"} 69201
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.001"} 159392
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.005"} 856893
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.01"} 999618
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.05"} 1065373
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.1"} 1067834
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="0.5"} 1067992
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="1"} 1067992
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="2.5"} 1067992
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="5"} 1067992
+dynamo_frontend_stage_duration_seconds_bucket{stage="preprocess",le="+Inf"} 1067992
+dynamo_frontend_stage_duration_seconds_sum{stage="preprocess"} 4012.58873054998
+dynamo_frontend_stage_duration_seconds_count{stage="preprocess"} 1067992
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.0001"} 1063069
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.0005"} 1074928
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.001"} 1075666
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.005"} 1077629
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.01"} 1077769
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.05"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.1"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="0.5"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="1"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="2.5"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="5"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="route",le="+Inf"} 1077783
+dynamo_frontend_stage_duration_seconds_sum{stage="route"} 33.58262411100016
+dynamo_frontend_stage_duration_seconds_count{stage="route"} 1077783
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.0001"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.0005"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.001"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.005"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.01"} 0
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.05"} 31
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.1"} 1513
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="0.5"} 249274
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="1"} 794635
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="2.5"} 860839
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="5"} 870637
+dynamo_frontend_stage_duration_seconds_bucket{stage="transport_roundtrip",le="+Inf"} 907479
+dynamo_frontend_stage_duration_seconds_sum{stage="transport_roundtrip"} 3973808.8352145636
+dynamo_frontend_stage_duration_seconds_count{stage="transport_roundtrip"} 907479
+# HELP dynamo_frontend_stage_requests Number of requests currently in the given pipeline stage
+# TYPE dynamo_frontend_stage_requests gauge
+dynamo_frontend_stage_requests{phase="",stage="preprocess"} 0
+dynamo_frontend_stage_requests{phase="aggregated",stage="dispatch"} 13630
+dynamo_frontend_stage_requests{phase="aggregated",stage="route"} 0
+# HELP dynamo_frontend_template_seconds Template application time in preprocessor (seconds)
+# TYPE dynamo_frontend_template_seconds histogram
+dynamo_frontend_template_seconds_bucket{le="0.00001"} 0
+dynamo_frontend_template_seconds_bucket{le="0.00005"} 100
+dynamo_frontend_template_seconds_bucket{le="0.0001"} 17070
+dynamo_frontend_template_seconds_bucket{le="0.0005"} 817456
+dynamo_frontend_template_seconds_bucket{le="0.001"} 876068
+dynamo_frontend_template_seconds_bucket{le="0.005"} 1015300
+dynamo_frontend_template_seconds_bucket{le="0.01"} 1049752
+dynamo_frontend_template_seconds_bucket{le="0.05"} 1067494
+dynamo_frontend_template_seconds_bucket{le="+Inf"} 1067992
+dynamo_frontend_template_seconds_sum 1141.7564678570552
+dynamo_frontend_template_seconds_count 1067992
+# HELP dynamo_frontend_time_to_first_token_seconds Time to first token in seconds
+# TYPE dynamo_frontend_time_to_first_token_seconds histogram
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.0022"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.0047"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.01"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.022"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.047"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.1"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.22"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="0.47"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="1"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="2.2"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="4.7"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="10"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="22"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="48"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="220"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="480"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_time_to_first_token_seconds_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_time_to_first_token_seconds_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.0022"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.0047"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.01"} 0
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.022"} 4
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.047"} 24
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.1"} 1295
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.22"} 2834
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="0.47"} 207101
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="1"} 792058
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="2.2"} 859099
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="4.7"} 869362
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="10"} 883882
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="22"} 885491
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="48"} 886556
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="100"} 888401
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="220"} 895127
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="480"} 897689
+dynamo_frontend_time_to_first_token_seconds_bucket{model="openai/gpt-oss-120b",le="+Inf"} 907478
+dynamo_frontend_time_to_first_token_seconds_sum{model="openai/gpt-oss-120b"} 15154940.974706227
+dynamo_frontend_time_to_first_token_seconds_count{model="openai/gpt-oss-120b"} 907478
+# HELP dynamo_frontend_tokenize_seconds Tokenization time in preprocessor (seconds)
+# TYPE dynamo_frontend_tokenize_seconds histogram
+dynamo_frontend_tokenize_seconds_bucket{le="0.0001"} 13768
+dynamo_frontend_tokenize_seconds_bucket{le="0.0005"} 123935
+dynamo_frontend_tokenize_seconds_bucket{le="0.001"} 240006
+dynamo_frontend_tokenize_seconds_bucket{le="0.005"} 942471
+dynamo_frontend_tokenize_seconds_bucket{le="0.01"} 1035818
+dynamo_frontend_tokenize_seconds_bucket{le="0.05"} 1067177
+dynamo_frontend_tokenize_seconds_bucket{le="0.1"} 1067971
+dynamo_frontend_tokenize_seconds_bucket{le="0.5"} 1067992
+dynamo_frontend_tokenize_seconds_bucket{le="1"} 1067992
+dynamo_frontend_tokenize_seconds_bucket{le="+Inf"} 1067992
+dynamo_frontend_tokenize_seconds_sum 2855.870865310903
+dynamo_frontend_tokenize_seconds_count 1067992
+# HELP dynamo_frontend_tokenizer_cache_cached_tokens_total Total tokens returned from the L1 tokenizer prefix cache
+# TYPE dynamo_frontend_tokenizer_cache_cached_tokens_total counter
+dynamo_frontend_tokenizer_cache_cached_tokens_total{model="openai/gpt-oss-120b"} 278579169
+dynamo_frontend_tokenizer_cache_cached_tokens_total{model="openai/gpt-oss-120b-low"} 0
+# HELP dynamo_frontend_tokenizer_cache_hits_total Cumulative L1 tokenizer prefix-cache hits
+# TYPE dynamo_frontend_tokenizer_cache_hits_total counter
+dynamo_frontend_tokenizer_cache_hits_total 1067989
+# HELP dynamo_frontend_tokenizer_cache_misses_total Cumulative L1 tokenizer prefix-cache misses
+# TYPE dynamo_frontend_tokenizer_cache_misses_total counter
+dynamo_frontend_tokenizer_cache_misses_total 3
+# HELP dynamo_frontend_tokenizer_cache_uncached_tokens_total Total tokens freshly encoded after an L1 tokenizer prefix-cache lookup
+# TYPE dynamo_frontend_tokenizer_cache_uncached_tokens_total counter
+dynamo_frontend_tokenizer_cache_uncached_tokens_total{model="openai/gpt-oss-120b"} 319376647
+dynamo_frontend_tokenizer_cache_uncached_tokens_total{model="openai/gpt-oss-120b-low"} 0
+# HELP dynamo_frontend_tokenizer_latency_ms Tokenizer latency in milliseconds
+# TYPE dynamo_frontend_tokenizer_latency_ms histogram
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="0.5"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="1"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="2"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="4"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="8"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="16"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="32"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="64"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="128"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="256"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="512"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="detokenize",le="+Inf"} 904144
+dynamo_frontend_tokenizer_latency_ms_sum{operation="detokenize"} 4242.795442717063
+dynamo_frontend_tokenizer_latency_ms_count{operation="detokenize"} 904144
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="0.5"} 62683
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="1"} 157956
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="2"} 499575
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="4"} 749972
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="8"} 862420
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="16"} 897740
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="32"} 905194
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="64"} 907168
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="128"} 907477
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="256"} 907478
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="512"} 907478
+dynamo_frontend_tokenizer_latency_ms_bucket{operation="tokenize",le="+Inf"} 907478
+dynamo_frontend_tokenizer_latency_ms_sum{operation="tokenize"} 2544770.958008944
+dynamo_frontend_tokenizer_latency_ms_count{operation="tokenize"} 907478
+# HELP dynamo_frontend_videos_per_request Number of video_url content parts per request
+# TYPE dynamo_frontend_videos_per_request histogram
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="0"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="1"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="2"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="3"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="4"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="5"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="6"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="7"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="8"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="9"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="10"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="20"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="30"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="40"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="50"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="100"} 0
+dynamo_frontend_videos_per_request_bucket{model="Qwen/Qwen3-Embedding-8B",le="+Inf"} 0
+dynamo_frontend_videos_per_request_sum{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_videos_per_request_count{model="Qwen/Qwen3-Embedding-8B"} 0
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="0"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="1"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="2"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="3"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="4"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="5"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="6"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="7"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="8"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="9"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="10"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="20"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="30"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="40"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="50"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="100"} 907478
+dynamo_frontend_videos_per_request_bucket{model="openai/gpt-oss-120b",le="+Inf"} 907478
+dynamo_frontend_videos_per_request_sum{model="openai/gpt-oss-120b"} 0
+dynamo_frontend_videos_per_request_count{model="openai/gpt-oss-120b"} 907478
+# HELP dynamo_frontend_worker_last_input_sequence_tokens Last observed input sequence tokens per worker
+# TYPE dynamo_frontend_worker_last_input_sequence_tokens gauge
+dynamo_frontend_worker_last_input_sequence_tokens{dp_rank="none",worker_id="9196810419739620534",worker_type="decode"} 672
+dynamo_frontend_worker_last_input_sequence_tokens{dp_rank="none",worker_id="9196810419739620536",worker_type="decode"} 666
+dynamo_frontend_worker_last_input_sequence_tokens{dp_rank="none",worker_id="9196810419739620539",worker_type="decode"} 337
+dynamo_frontend_worker_last_input_sequence_tokens{dp_rank="none",worker_id="9196810419739620541",worker_type="decode"} 604
+# HELP dynamo_frontend_worker_last_inter_token_latency_seconds Last observed inter-token latency per worker (seconds)
+# TYPE dynamo_frontend_worker_last_inter_token_latency_seconds gauge
+dynamo_frontend_worker_last_inter_token_latency_seconds{dp_rank="none",worker_id="9196810419739620534",worker_type="decode"} 0.082516592
+dynamo_frontend_worker_last_inter_token_latency_seconds{dp_rank="none",worker_id="9196810419739620536",worker_type="decode"} 0.105549088
+dynamo_frontend_worker_last_inter_token_latency_seconds{dp_rank="none",worker_id="9196810419739620539",worker_type="decode"} 0.107256557
+dynamo_frontend_worker_last_inter_token_latency_seconds{dp_rank="none",worker_id="9196810419739620541",worker_type="decode"} 0.206981034
+# HELP dynamo_frontend_worker_last_time_to_first_token_seconds Last observed time to first token per worker (seconds)
+# TYPE dynamo_frontend_worker_last_time_to_first_token_seconds gauge
+dynamo_frontend_worker_last_time_to_first_token_seconds{dp_rank="none",worker_id="9196810419739620534",worker_type="decode"} 0.479018942
+dynamo_frontend_worker_last_time_to_first_token_seconds{dp_rank="none",worker_id="9196810419739620536",worker_type="decode"} 0.356142079
+dynamo_frontend_worker_last_time_to_first_token_seconds{dp_rank="none",worker_id="9196810419739620539",worker_type="decode"} 0.359533566
+dynamo_frontend_worker_last_time_to_first_token_seconds{dp_rank="none",worker_id="9196810419739620541",worker_type="decode"} 0.563828295
+# HELP dynamo_request_plane_inflight_requests Currently in-flight requests at AddressedPushRouter
+# TYPE dynamo_request_plane_inflight_requests gauge
+dynamo_request_plane_inflight_requests 16964
+# HELP dynamo_request_plane_queue_seconds Time from generate() entry to send_request() (seconds)
+# TYPE dynamo_request_plane_queue_seconds histogram
+dynamo_request_plane_queue_seconds_bucket{le="0.0001"} 961055
+dynamo_request_plane_queue_seconds_bucket{le="0.0005"} 1053071
+dynamo_request_plane_queue_seconds_bucket{le="0.001"} 1060145
+dynamo_request_plane_queue_seconds_bucket{le="0.005"} 1075153
+dynamo_request_plane_queue_seconds_bucket{le="0.01"} 1076984
+dynamo_request_plane_queue_seconds_bucket{le="0.05"} 1077763
+dynamo_request_plane_queue_seconds_bucket{le="0.1"} 1077780
+dynamo_request_plane_queue_seconds_bucket{le="0.5"} 1077783
+dynamo_request_plane_queue_seconds_bucket{le="1"} 1077783
+dynamo_request_plane_queue_seconds_bucket{le="+Inf"} 1077783
+dynamo_request_plane_queue_seconds_sum 136.58139403099668
+dynamo_request_plane_queue_seconds_count 1077783
+# HELP dynamo_request_plane_roundtrip_ttft_seconds Time from send_request() to first response item (seconds)
+# TYPE dynamo_request_plane_roundtrip_ttft_seconds histogram
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.001"} 0
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.005"} 0
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.01"} 0
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.025"} 13
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.05"} 31
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.1"} 1521
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.25"} 3381
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="0.5"} 249399
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="1"} 794694
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="2.5"} 860842
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="5"} 870643
+dynamo_request_plane_roundtrip_ttft_seconds_bucket{le="+Inf"} 907480
+dynamo_request_plane_roundtrip_ttft_seconds_sum 3973689.883189982
+dynamo_request_plane_roundtrip_ttft_seconds_count 907480
+# HELP dynamo_request_plane_send_seconds Time for send_request() to complete (seconds)
+# TYPE dynamo_request_plane_send_seconds histogram
+dynamo_request_plane_send_seconds_bucket{le="0.0001"} 0
+dynamo_request_plane_send_seconds_bucket{le="0.0005"} 11160
+dynamo_request_plane_send_seconds_bucket{le="0.001"} 121181
+dynamo_request_plane_send_seconds_bucket{le="0.005"} 507694
+dynamo_request_plane_send_seconds_bucket{le="0.01"} 667807
+dynamo_request_plane_send_seconds_bucket{le="0.05"} 989296
+dynamo_request_plane_send_seconds_bucket{le="0.1"} 1043457
+dynamo_request_plane_send_seconds_bucket{le="0.5"} 1074743
+dynamo_request_plane_send_seconds_bucket{le="1"} 1077771
+dynamo_request_plane_send_seconds_bucket{le="+Inf"} 1077783
+dynamo_request_plane_send_seconds_sum 23415.920739856883
+dynamo_request_plane_send_seconds_count 1077783
+# HELP dynamo_router_overhead_block_hashing_ms Time spent computing block hashes in milliseconds
+# TYPE dynamo_router_overhead_block_hashing_ms histogram
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.001"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.002"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.004"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.008"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.016"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.032"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.064"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.128"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.256"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="0.512"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="1.024"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="2.048"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="4.096"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="8.192"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="16.384"} 0
+dynamo_router_overhead_block_hashing_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_block_hashing_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_block_hashing_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_overhead_indexer_find_matches_ms Time spent in indexer find_matches in milliseconds
+# TYPE dynamo_router_overhead_indexer_find_matches_ms histogram
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="0.01"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="0.03"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="0.09"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="0.27"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="0.81"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="2.43"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="7.290000000000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="21.870000000000005"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="65.61000000000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="196.83000000000004"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="590.4900000000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="1771.4700000000003"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="5314.410000000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="15943.230000000003"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="47829.69000000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="143489.07000000004"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="430467.2100000001"} 0
+dynamo_router_overhead_indexer_find_matches_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_indexer_find_matches_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_indexer_find_matches_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_overhead_scheduling_ms Time spent in scheduler worker selection in milliseconds
+# TYPE dynamo_router_overhead_scheduling_ms histogram
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="0.01"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="0.03"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="0.09"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="0.27"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="0.81"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="2.43"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="7.290000000000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="21.870000000000005"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="65.61000000000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="196.83000000000004"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="590.4900000000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="1771.4700000000003"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="5314.410000000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="15943.230000000003"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="47829.69000000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="143489.07000000004"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="430467.2100000001"} 0
+dynamo_router_overhead_scheduling_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_scheduling_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_scheduling_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_overhead_seq_hashing_ms Time spent computing sequence hashes in milliseconds
+# TYPE dynamo_router_overhead_seq_hashing_ms histogram
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.001"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.002"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.004"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.008"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.016"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.032"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.064"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.128"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.256"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="0.512"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="1.024"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="2.048"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="4.096"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="8.192"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="16.384"} 0
+dynamo_router_overhead_seq_hashing_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_seq_hashing_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_seq_hashing_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_overhead_shared_cache_query_ms Time spent querying the shared KV cache in milliseconds
+# TYPE dynamo_router_overhead_shared_cache_query_ms histogram
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="0.01"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="0.03"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="0.09"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="0.27"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="0.81"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="2.43"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="7.290000000000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="21.870000000000005"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="65.61000000000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="196.83000000000004"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="590.4900000000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="1771.4700000000003"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="5314.410000000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="15943.230000000003"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="47829.69000000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="143489.07000000004"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="430467.2100000001"} 0
+dynamo_router_overhead_shared_cache_query_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_shared_cache_query_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_shared_cache_query_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_overhead_total_ms Total routing overhead per request in milliseconds
+# TYPE dynamo_router_overhead_total_ms histogram
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="0.01"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="0.03"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="0.09"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="0.27"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="0.81"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="2.43"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="7.290000000000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="21.870000000000005"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="65.61000000000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="196.83000000000004"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="590.4900000000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="1771.4700000000003"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="5314.410000000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="15943.230000000003"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="47829.69000000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="143489.07000000004"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="430467.2100000001"} 0
+dynamo_router_overhead_total_ms_bucket{router_id="9196810419739620018",le="+Inf"} 0
+dynamo_router_overhead_total_ms_sum{router_id="9196810419739620018"} 0
+dynamo_router_overhead_total_ms_count{router_id="9196810419739620018"} 0
+# HELP dynamo_router_shared_cache_errors_total Total shared cache failures
+# TYPE dynamo_router_shared_cache_errors_total counter
+dynamo_router_shared_cache_errors_total{router_id="9196810419739620018"} 0
+# HELP dynamo_tokio_alive_tasks Number of alive tasks in the runtime
+# TYPE dynamo_tokio_alive_tasks gauge
+dynamo_tokio_alive_tasks 61331
+# HELP dynamo_tokio_blocking_idle_threads Number of idle blocking threads
+# TYPE dynamo_tokio_blocking_idle_threads gauge
+dynamo_tokio_blocking_idle_threads 92
+# HELP dynamo_tokio_blocking_queue_depth Number of tasks in the blocking thread pool queue
+# TYPE dynamo_tokio_blocking_queue_depth gauge
+dynamo_tokio_blocking_queue_depth 0
+# HELP dynamo_tokio_blocking_threads Number of blocking threads
+# TYPE dynamo_tokio_blocking_threads gauge
+dynamo_tokio_blocking_threads 92
+# HELP dynamo_tokio_budget_forced_yield_total Number of times tasks were forced to yield after exhausting budget
+# TYPE dynamo_tokio_budget_forced_yield_total counter
+dynamo_tokio_budget_forced_yield_total 202
+# HELP dynamo_tokio_global_queue_depth Number of tasks in the runtime global queue
+# TYPE dynamo_tokio_global_queue_depth gauge
+dynamo_tokio_global_queue_depth 0
+# HELP dynamo_tokio_queue_overload_warnings_total Number of warnings for sustained Tokio runnable queue pressure
+# TYPE dynamo_tokio_queue_overload_warnings_total counter
+dynamo_tokio_queue_overload_warnings_total 3
+# HELP dynamo_tokio_worker_busy_ratio Worker busy ratio (0-1) as integer mill ratio; >950 = saturated
+# TYPE dynamo_tokio_worker_busy_ratio gauge
+dynamo_tokio_worker_busy_ratio{worker="0"} 1000
+dynamo_tokio_worker_busy_ratio{worker="1"} 1000
+dynamo_tokio_worker_busy_ratio{worker="10"} 113
+dynamo_tokio_worker_busy_ratio{worker="100"} 665
+dynamo_tokio_worker_busy_ratio{worker="101"} 121
+dynamo_tokio_worker_busy_ratio{worker="102"} 112
+dynamo_tokio_worker_busy_ratio{worker="103"} 134
+dynamo_tokio_worker_busy_ratio{worker="104"} 326
+dynamo_tokio_worker_busy_ratio{worker="105"} 404
+dynamo_tokio_worker_busy_ratio{worker="106"} 144
+dynamo_tokio_worker_busy_ratio{worker="107"} 87
+dynamo_tokio_worker_busy_ratio{worker="108"} 101
+dynamo_tokio_worker_busy_ratio{worker="109"} 111
+dynamo_tokio_worker_busy_ratio{worker="11"} 127
+dynamo_tokio_worker_busy_ratio{worker="110"} 1000
+dynamo_tokio_worker_busy_ratio{worker="111"} 151
+dynamo_tokio_worker_busy_ratio{worker="112"} 1000
+dynamo_tokio_worker_busy_ratio{worker="113"} 989
+dynamo_tokio_worker_busy_ratio{worker="114"} 35
+dynamo_tokio_worker_busy_ratio{worker="115"} 75
+dynamo_tokio_worker_busy_ratio{worker="116"} 305
+dynamo_tokio_worker_busy_ratio{worker="117"} 1000
+dynamo_tokio_worker_busy_ratio{worker="118"} 440
+dynamo_tokio_worker_busy_ratio{worker="119"} 241
+dynamo_tokio_worker_busy_ratio{worker="12"} 480
+dynamo_tokio_worker_busy_ratio{worker="13"} 120
+dynamo_tokio_worker_busy_ratio{worker="14"} 166
+dynamo_tokio_worker_busy_ratio{worker="15"} 184
+dynamo_tokio_worker_busy_ratio{worker="16"} 70
+dynamo_tokio_worker_busy_ratio{worker="17"} 232
+dynamo_tokio_worker_busy_ratio{worker="18"} 103
+dynamo_tokio_worker_busy_ratio{worker="19"} 363
+dynamo_tokio_worker_busy_ratio{worker="2"} 318
+dynamo_tokio_worker_busy_ratio{worker="20"} 74
+dynamo_tokio_worker_busy_ratio{worker="21"} 127
+dynamo_tokio_worker_busy_ratio{worker="22"} 323
+dynamo_tokio_worker_busy_ratio{worker="23"} 279
+dynamo_tokio_worker_busy_ratio{worker="24"} 143
+dynamo_tokio_worker_busy_ratio{worker="25"} 52
+dynamo_tokio_worker_busy_ratio{worker="26"} 319
+dynamo_tokio_worker_busy_ratio{worker="27"} 1000
+dynamo_tokio_worker_busy_ratio{worker="28"} 90
+dynamo_tokio_worker_busy_ratio{worker="29"} 110
+dynamo_tokio_worker_busy_ratio{worker="3"} 78
+dynamo_tokio_worker_busy_ratio{worker="30"} 86
+dynamo_tokio_worker_busy_ratio{worker="31"} 109
+dynamo_tokio_worker_busy_ratio{worker="32"} 140
+dynamo_tokio_worker_busy_ratio{worker="33"} 1000
+dynamo_tokio_worker_busy_ratio{worker="34"} 62
+dynamo_tokio_worker_busy_ratio{worker="35"} 549
+dynamo_tokio_worker_busy_ratio{worker="36"} 674
+dynamo_tokio_worker_busy_ratio{worker="37"} 63
+dynamo_tokio_worker_busy_ratio{worker="38"} 510
+dynamo_tokio_worker_busy_ratio{worker="39"} 1000
+dynamo_tokio_worker_busy_ratio{worker="4"} 323
+dynamo_tokio_worker_busy_ratio{worker="40"} 886
+dynamo_tokio_worker_busy_ratio{worker="41"} 986
+dynamo_tokio_worker_busy_ratio{worker="42"} 51
+dynamo_tokio_worker_busy_ratio{worker="43"} 295
+dynamo_tokio_worker_busy_ratio{worker="44"} 661
+dynamo_tokio_worker_busy_ratio{worker="45"} 55
+dynamo_tokio_worker_busy_ratio{worker="46"} 735
+dynamo_tokio_worker_busy_ratio{worker="47"} 38
+dynamo_tokio_worker_busy_ratio{worker="48"} 65
+dynamo_tokio_worker_busy_ratio{worker="49"} 353
+dynamo_tokio_worker_busy_ratio{worker="5"} 107
+dynamo_tokio_worker_busy_ratio{worker="50"} 167
+dynamo_tokio_worker_busy_ratio{worker="51"} 338
+dynamo_tokio_worker_busy_ratio{worker="52"} 387
+dynamo_tokio_worker_busy_ratio{worker="53"} 77
+dynamo_tokio_worker_busy_ratio{worker="54"} 218
+dynamo_tokio_worker_busy_ratio{worker="55"} 738
+dynamo_tokio_worker_busy_ratio{worker="56"} 354
+dynamo_tokio_worker_busy_ratio{worker="57"} 50
+dynamo_tokio_worker_busy_ratio{worker="58"} 73
+dynamo_tokio_worker_busy_ratio{worker="59"} 137
+dynamo_tokio_worker_busy_ratio{worker="6"} 1000
+dynamo_tokio_worker_busy_ratio{worker="60"} 226
+dynamo_tokio_worker_busy_ratio{worker="61"} 1000
+dynamo_tokio_worker_busy_ratio{worker="62"} 296
+dynamo_tokio_worker_busy_ratio{worker="63"} 193
+dynamo_tokio_worker_busy_ratio{worker="64"} 161
+dynamo_tokio_worker_busy_ratio{worker="65"} 475
+dynamo_tokio_worker_busy_ratio{worker="66"} 122
+dynamo_tokio_worker_busy_ratio{worker="67"} 115
+dynamo_tokio_worker_busy_ratio{worker="68"} 1000
+dynamo_tokio_worker_busy_ratio{worker="69"} 359
+dynamo_tokio_worker_busy_ratio{worker="7"} 200
+dynamo_tokio_worker_busy_ratio{worker="70"} 394
+dynamo_tokio_worker_busy_ratio{worker="71"} 180
+dynamo_tokio_worker_busy_ratio{worker="72"} 50
+dynamo_tokio_worker_busy_ratio{worker="73"} 154
+dynamo_tokio_worker_busy_ratio{worker="74"} 977
+dynamo_tokio_worker_busy_ratio{worker="75"} 219
+dynamo_tokio_worker_busy_ratio{worker="76"} 336
+dynamo_tokio_worker_busy_ratio{worker="77"} 132
+dynamo_tokio_worker_busy_ratio{worker="78"} 323
+dynamo_tokio_worker_busy_ratio{worker="79"} 1000
+dynamo_tokio_worker_busy_ratio{worker="8"} 79
+dynamo_tokio_worker_busy_ratio{worker="80"} 100
+dynamo_tokio_worker_busy_ratio{worker="81"} 579
+dynamo_tokio_worker_busy_ratio{worker="82"} 274
+dynamo_tokio_worker_busy_ratio{worker="83"} 45
+dynamo_tokio_worker_busy_ratio{worker="84"} 263
+dynamo_tokio_worker_busy_ratio{worker="85"} 1000
+dynamo_tokio_worker_busy_ratio{worker="86"} 1000
+dynamo_tokio_worker_busy_ratio{worker="87"} 527
+dynamo_tokio_worker_busy_ratio{worker="88"} 139
+dynamo_tokio_worker_busy_ratio{worker="89"} 109
+dynamo_tokio_worker_busy_ratio{worker="9"} 1000
+dynamo_tokio_worker_busy_ratio{worker="90"} 879
+dynamo_tokio_worker_busy_ratio{worker="91"} 58
+dynamo_tokio_worker_busy_ratio{worker="92"} 116
+dynamo_tokio_worker_busy_ratio{worker="93"} 1000
+dynamo_tokio_worker_busy_ratio{worker="94"} 836
+dynamo_tokio_worker_busy_ratio{worker="95"} 79
+dynamo_tokio_worker_busy_ratio{worker="96"} 195
+dynamo_tokio_worker_busy_ratio{worker="97"} 1000
+dynamo_tokio_worker_busy_ratio{worker="98"} 470
+dynamo_tokio_worker_busy_ratio{worker="99"} 39
+# HELP dynamo_tokio_worker_local_queue_depth Number of tasks in worker local queue
+# TYPE dynamo_tokio_worker_local_queue_depth gauge
+dynamo_tokio_worker_local_queue_depth{worker="0"} 0
+dynamo_tokio_worker_local_queue_depth{worker="1"} 0
+dynamo_tokio_worker_local_queue_depth{worker="10"} 0
+dynamo_tokio_worker_local_queue_depth{worker="100"} 0
+dynamo_tokio_worker_local_queue_depth{worker="101"} 0
+dynamo_tokio_worker_local_queue_depth{worker="102"} 0
+dynamo_tokio_worker_local_queue_depth{worker="103"} 0
+dynamo_tokio_worker_local_queue_depth{worker="104"} 0
+dynamo_tokio_worker_local_queue_depth{worker="105"} 0
+dynamo_tokio_worker_local_queue_depth{worker="106"} 0
+dynamo_tokio_worker_local_queue_depth{worker="107"} 0
+dynamo_tokio_worker_local_queue_depth{worker="108"} 0
+dynamo_tokio_worker_local_queue_depth{worker="109"} 0
+dynamo_tokio_worker_local_queue_depth{worker="11"} 0
+dynamo_tokio_worker_local_queue_depth{worker="110"} 0
+dynamo_tokio_worker_local_queue_depth{worker="111"} 0
+dynamo_tokio_worker_local_queue_depth{worker="112"} 0
+dynamo_tokio_worker_local_queue_depth{worker="113"} 0
+dynamo_tokio_worker_local_queue_depth{worker="114"} 0
+dynamo_tokio_worker_local_queue_depth{worker="115"} 0
+dynamo_tokio_worker_local_queue_depth{worker="116"} 0
+dynamo_tokio_worker_local_queue_depth{worker="117"} 0
+dynamo_tokio_worker_local_queue_depth{worker="118"} 0
+dynamo_tokio_worker_local_queue_depth{worker="119"} 0
+dynamo_tokio_worker_local_queue_depth{worker="12"} 0
+dynamo_tokio_worker_local_queue_depth{worker="13"} 0
+dynamo_tokio_worker_local_queue_depth{worker="14"} 0
+dynamo_tokio_worker_local_queue_depth{worker="15"} 0
+dynamo_tokio_worker_local_queue_depth{worker="16"} 0
+dynamo_tokio_worker_local_queue_depth{worker="17"} 0
+dynamo_tokio_worker_local_queue_depth{worker="18"} 0
+dynamo_tokio_worker_local_queue_depth{worker="19"} 0
+dynamo_tokio_worker_local_queue_depth{worker="2"} 0
+dynamo_tokio_worker_local_queue_depth{worker="20"} 0
+dynamo_tokio_worker_local_queue_depth{worker="21"} 0
+dynamo_tokio_worker_local_queue_depth{worker="22"} 0
+dynamo_tokio_worker_local_queue_depth{worker="23"} 0
+dynamo_tokio_worker_local_queue_depth{worker="24"} 0
+dynamo_tokio_worker_local_queue_depth{worker="25"} 0
+dynamo_tokio_worker_local_queue_depth{worker="26"} 0
+dynamo_tokio_worker_local_queue_depth{worker="27"} 0
+dynamo_tokio_worker_local_queue_depth{worker="28"} 0
+dynamo_tokio_worker_local_queue_depth{worker="29"} 0
+dynamo_tokio_worker_local_queue_depth{worker="3"} 0
+dynamo_tokio_worker_local_queue_depth{worker="30"} 0
+dynamo_tokio_worker_local_queue_depth{worker="31"} 0
+dynamo_tokio_worker_local_queue_depth{worker="32"} 0
+dynamo_tokio_worker_local_queue_depth{worker="33"} 0
+dynamo_tokio_worker_local_queue_depth{worker="34"} 0
+dynamo_tokio_worker_local_queue_depth{worker="35"} 0
+dynamo_tokio_worker_local_queue_depth{worker="36"} 0
+dynamo_tokio_worker_local_queue_depth{worker="37"} 0
+dynamo_tokio_worker_local_queue_depth{worker="38"} 0
+dynamo_tokio_worker_local_queue_depth{worker="39"} 0
+dynamo_tokio_worker_local_queue_depth{worker="4"} 0
+dynamo_tokio_worker_local_queue_depth{worker="40"} 0
+dynamo_tokio_worker_local_queue_depth{worker="41"} 0
+dynamo_tokio_worker_local_queue_depth{worker="42"} 0
+dynamo_tokio_worker_local_queue_depth{worker="43"} 0
+dynamo_tokio_worker_local_queue_depth{worker="44"} 0
+dynamo_tokio_worker_local_queue_depth{worker="45"} 0
+dynamo_tokio_worker_local_queue_depth{worker="46"} 0
+dynamo_tokio_worker_local_queue_depth{worker="47"} 0
+dynamo_tokio_worker_local_queue_depth{worker="48"} 0
+dynamo_tokio_worker_local_queue_depth{worker="49"} 0
+dynamo_tokio_worker_local_queue_depth{worker="5"} 0
+dynamo_tokio_worker_local_queue_depth{worker="50"} 0
+dynamo_tokio_worker_local_queue_depth{worker="51"} 0
+dynamo_tokio_worker_local_queue_depth{worker="52"} 0
+dynamo_tokio_worker_local_queue_depth{worker="53"} 0
+dynamo_tokio_worker_local_queue_depth{worker="54"} 0
+dynamo_tokio_worker_local_queue_depth{worker="55"} 0
+dynamo_tokio_worker_local_queue_depth{worker="56"} 0
+dynamo_tokio_worker_local_queue_depth{worker="57"} 0
+dynamo_tokio_worker_local_queue_depth{worker="58"} 0
+dynamo_tokio_worker_local_queue_depth{worker="59"} 0
+dynamo_tokio_worker_local_queue_depth{worker="6"} 0
+dynamo_tokio_worker_local_queue_depth{worker="60"} 0
+dynamo_tokio_worker_local_queue_depth{worker="61"} 0
+dynamo_tokio_worker_local_queue_depth{worker="62"} 0
+dynamo_tokio_worker_local_queue_depth{worker="63"} 0
+dynamo_tokio_worker_local_queue_depth{worker="64"} 0
+dynamo_tokio_worker_local_queue_depth{worker="65"} 0
+dynamo_tokio_worker_local_queue_depth{worker="66"} 0
+dynamo_tokio_worker_local_queue_depth{worker="67"} 0
+dynamo_tokio_worker_local_queue_depth{worker="68"} 0
+dynamo_tokio_worker_local_queue_depth{worker="69"} 0
+dynamo_tokio_worker_local_queue_depth{worker="7"} 0
+dynamo_tokio_worker_local_queue_depth{worker="70"} 0
+dynamo_tokio_worker_local_queue_depth{worker="71"} 0
+dynamo_tokio_worker_local_queue_depth{worker="72"} 11
+dynamo_tokio_worker_local_queue_depth{worker="73"} 0
+dynamo_tokio_worker_local_queue_depth{worker="74"} 0
+dynamo_tokio_worker_local_queue_depth{worker="75"} 0
+dynamo_tokio_worker_local_queue_depth{worker="76"} 0
+dynamo_tokio_worker_local_queue_depth{worker="77"} 0
+dynamo_tokio_worker_local_queue_depth{worker="78"} 0
+dynamo_tokio_worker_local_queue_depth{worker="79"} 0
+dynamo_tokio_worker_local_queue_depth{worker="8"} 0
+dynamo_tokio_worker_local_queue_depth{worker="80"} 0
+dynamo_tokio_worker_local_queue_depth{worker="81"} 0
+dynamo_tokio_worker_local_queue_depth{worker="82"} 0
+dynamo_tokio_worker_local_queue_depth{worker="83"} 0
+dynamo_tokio_worker_local_queue_depth{worker="84"} 0
+dynamo_tokio_worker_local_queue_depth{worker="85"} 0
+dynamo_tokio_worker_local_queue_depth{worker="86"} 0
+dynamo_tokio_worker_local_queue_depth{worker="87"} 0
+dynamo_tokio_worker_local_queue_depth{worker="88"} 0
+dynamo_tokio_worker_local_queue_depth{worker="89"} 0
+dynamo_tokio_worker_local_queue_depth{worker="9"} 0
+dynamo_tokio_worker_local_queue_depth{worker="90"} 0
+dynamo_tokio_worker_local_queue_depth{worker="91"} 0
+dynamo_tokio_worker_local_queue_depth{worker="92"} 0
+dynamo_tokio_worker_local_queue_depth{worker="93"} 0
+dynamo_tokio_worker_local_queue_depth{worker="94"} 0
+dynamo_tokio_worker_local_queue_depth{worker="95"} 0
+dynamo_tokio_worker_local_queue_depth{worker="96"} 0
+dynamo_tokio_worker_local_queue_depth{worker="97"} 0
+dynamo_tokio_worker_local_queue_depth{worker="98"} 0
+dynamo_tokio_worker_local_queue_depth{worker="99"} 0
+# HELP dynamo_tokio_worker_mean_poll_time_ns Worker mean task poll time (nanoseconds)
+# TYPE dynamo_tokio_worker_mean_poll_time_ns gauge
+dynamo_tokio_worker_mean_poll_time_ns{worker="0"} 1053650
+dynamo_tokio_worker_mean_poll_time_ns{worker="1"} 3940137
+dynamo_tokio_worker_mean_poll_time_ns{worker="10"} 113102
+dynamo_tokio_worker_mean_poll_time_ns{worker="100"} 665541
+dynamo_tokio_worker_mean_poll_time_ns{worker="101"} 121112
+dynamo_tokio_worker_mean_poll_time_ns{worker="102"} 112275
+dynamo_tokio_worker_mean_poll_time_ns{worker="103"} 134770
+dynamo_tokio_worker_mean_poll_time_ns{worker="104"} 326847
+dynamo_tokio_worker_mean_poll_time_ns{worker="105"} 404558
+dynamo_tokio_worker_mean_poll_time_ns{worker="106"} 144761
+dynamo_tokio_worker_mean_poll_time_ns{worker="107"} 87826
+dynamo_tokio_worker_mean_poll_time_ns{worker="108"} 101341
+dynamo_tokio_worker_mean_poll_time_ns{worker="109"} 111898
+dynamo_tokio_worker_mean_poll_time_ns{worker="11"} 127822
+dynamo_tokio_worker_mean_poll_time_ns{worker="110"} 1972839
+dynamo_tokio_worker_mean_poll_time_ns{worker="111"} 151041
+dynamo_tokio_worker_mean_poll_time_ns{worker="112"} 1911729
+dynamo_tokio_worker_mean_poll_time_ns{worker="113"} 989501
+dynamo_tokio_worker_mean_poll_time_ns{worker="114"} 35772
+dynamo_tokio_worker_mean_poll_time_ns{worker="115"} 75754
+dynamo_tokio_worker_mean_poll_time_ns{worker="116"} 305887
+dynamo_tokio_worker_mean_poll_time_ns{worker="117"} 2758320
+dynamo_tokio_worker_mean_poll_time_ns{worker="118"} 440854
+dynamo_tokio_worker_mean_poll_time_ns{worker="119"} 241348
+dynamo_tokio_worker_mean_poll_time_ns{worker="12"} 480127
+dynamo_tokio_worker_mean_poll_time_ns{worker="13"} 120668
+dynamo_tokio_worker_mean_poll_time_ns{worker="14"} 166982
+dynamo_tokio_worker_mean_poll_time_ns{worker="15"} 184405
+dynamo_tokio_worker_mean_poll_time_ns{worker="16"} 70673
+dynamo_tokio_worker_mean_poll_time_ns{worker="17"} 232465
+dynamo_tokio_worker_mean_poll_time_ns{worker="18"} 103622
+dynamo_tokio_worker_mean_poll_time_ns{worker="19"} 363038
+dynamo_tokio_worker_mean_poll_time_ns{worker="2"} 318275
+dynamo_tokio_worker_mean_poll_time_ns{worker="20"} 74149
+dynamo_tokio_worker_mean_poll_time_ns{worker="21"} 127087
+dynamo_tokio_worker_mean_poll_time_ns{worker="22"} 323771
+dynamo_tokio_worker_mean_poll_time_ns{worker="23"} 279305
+dynamo_tokio_worker_mean_poll_time_ns{worker="24"} 143766
+dynamo_tokio_worker_mean_poll_time_ns{worker="25"} 52858
+dynamo_tokio_worker_mean_poll_time_ns{worker="26"} 319143
+dynamo_tokio_worker_mean_poll_time_ns{worker="27"} 4666216
+dynamo_tokio_worker_mean_poll_time_ns{worker="28"} 90297
+dynamo_tokio_worker_mean_poll_time_ns{worker="29"} 110464
+dynamo_tokio_worker_mean_poll_time_ns{worker="3"} 78145
+dynamo_tokio_worker_mean_poll_time_ns{worker="30"} 86354
+dynamo_tokio_worker_mean_poll_time_ns{worker="31"} 109961
+dynamo_tokio_worker_mean_poll_time_ns{worker="32"} 140069
+dynamo_tokio_worker_mean_poll_time_ns{worker="33"} 1753785
+dynamo_tokio_worker_mean_poll_time_ns{worker="34"} 62002
+dynamo_tokio_worker_mean_poll_time_ns{worker="35"} 549934
+dynamo_tokio_worker_mean_poll_time_ns{worker="36"} 674207
+dynamo_tokio_worker_mean_poll_time_ns{worker="37"} 63585
+dynamo_tokio_worker_mean_poll_time_ns{worker="38"} 510291
+dynamo_tokio_worker_mean_poll_time_ns{worker="39"} 1622115
+dynamo_tokio_worker_mean_poll_time_ns{worker="4"} 323525
+dynamo_tokio_worker_mean_poll_time_ns{worker="40"} 886992
+dynamo_tokio_worker_mean_poll_time_ns{worker="41"} 986730
+dynamo_tokio_worker_mean_poll_time_ns{worker="42"} 51014
+dynamo_tokio_worker_mean_poll_time_ns{worker="43"} 295861
+dynamo_tokio_worker_mean_poll_time_ns{worker="44"} 661954
+dynamo_tokio_worker_mean_poll_time_ns{worker="45"} 55341
+dynamo_tokio_worker_mean_poll_time_ns{worker="46"} 735955
+dynamo_tokio_worker_mean_poll_time_ns{worker="47"} 38509
+dynamo_tokio_worker_mean_poll_time_ns{worker="48"} 65431
+dynamo_tokio_worker_mean_poll_time_ns{worker="49"} 353073
+dynamo_tokio_worker_mean_poll_time_ns{worker="5"} 107319
+dynamo_tokio_worker_mean_poll_time_ns{worker="50"} 167106
+dynamo_tokio_worker_mean_poll_time_ns{worker="51"} 338363
+dynamo_tokio_worker_mean_poll_time_ns{worker="52"} 387071
+dynamo_tokio_worker_mean_poll_time_ns{worker="53"} 77508
+dynamo_tokio_worker_mean_poll_time_ns{worker="54"} 218502
+dynamo_tokio_worker_mean_poll_time_ns{worker="55"} 738442
+dynamo_tokio_worker_mean_poll_time_ns{worker="56"} 354609
+dynamo_tokio_worker_mean_poll_time_ns{worker="57"} 50348
+dynamo_tokio_worker_mean_poll_time_ns{worker="58"} 73973
+dynamo_tokio_worker_mean_poll_time_ns{worker="59"} 137654
+dynamo_tokio_worker_mean_poll_time_ns{worker="6"} 1071691
+dynamo_tokio_worker_mean_poll_time_ns{worker="60"} 226581
+dynamo_tokio_worker_mean_poll_time_ns{worker="61"} 2590987
+dynamo_tokio_worker_mean_poll_time_ns{worker="62"} 296071
+dynamo_tokio_worker_mean_poll_time_ns{worker="63"} 193724
+dynamo_tokio_worker_mean_poll_time_ns{worker="64"} 161696
+dynamo_tokio_worker_mean_poll_time_ns{worker="65"} 475409
+dynamo_tokio_worker_mean_poll_time_ns{worker="66"} 122157
+dynamo_tokio_worker_mean_poll_time_ns{worker="67"} 115553
+dynamo_tokio_worker_mean_poll_time_ns{worker="68"} 1222859
+dynamo_tokio_worker_mean_poll_time_ns{worker="69"} 359468
+dynamo_tokio_worker_mean_poll_time_ns{worker="7"} 200936
+dynamo_tokio_worker_mean_poll_time_ns{worker="70"} 394365
+dynamo_tokio_worker_mean_poll_time_ns{worker="71"} 180230
+dynamo_tokio_worker_mean_poll_time_ns{worker="72"} 50046
+dynamo_tokio_worker_mean_poll_time_ns{worker="73"} 154985
+dynamo_tokio_worker_mean_poll_time_ns{worker="74"} 977285
+dynamo_tokio_worker_mean_poll_time_ns{worker="75"} 219567
+dynamo_tokio_worker_mean_poll_time_ns{worker="76"} 336038
+dynamo_tokio_worker_mean_poll_time_ns{worker="77"} 132327
+dynamo_tokio_worker_mean_poll_time_ns{worker="78"} 323562
+dynamo_tokio_worker_mean_poll_time_ns{worker="79"} 1429747
+dynamo_tokio_worker_mean_poll_time_ns{worker="8"} 79821
+dynamo_tokio_worker_mean_poll_time_ns{worker="80"} 100929
+dynamo_tokio_worker_mean_poll_time_ns{worker="81"} 579173
+dynamo_tokio_worker_mean_poll_time_ns{worker="82"} 274017
+dynamo_tokio_worker_mean_poll_time_ns{worker="83"} 45624
+dynamo_tokio_worker_mean_poll_time_ns{worker="84"} 263531
+dynamo_tokio_worker_mean_poll_time_ns{worker="85"} 1701319
+dynamo_tokio_worker_mean_poll_time_ns{worker="86"} 1819642
+dynamo_tokio_worker_mean_poll_time_ns{worker="87"} 527785
+dynamo_tokio_worker_mean_poll_time_ns{worker="88"} 139378
+dynamo_tokio_worker_mean_poll_time_ns{worker="89"} 109903
+dynamo_tokio_worker_mean_poll_time_ns{worker="9"} 4832413
+dynamo_tokio_worker_mean_poll_time_ns{worker="90"} 879641
+dynamo_tokio_worker_mean_poll_time_ns{worker="91"} 58507
+dynamo_tokio_worker_mean_poll_time_ns{worker="92"} 116545
+dynamo_tokio_worker_mean_poll_time_ns{worker="93"} 3242862
+dynamo_tokio_worker_mean_poll_time_ns{worker="94"} 836337
+dynamo_tokio_worker_mean_poll_time_ns{worker="95"} 79457
+dynamo_tokio_worker_mean_poll_time_ns{worker="96"} 195934
+dynamo_tokio_worker_mean_poll_time_ns{worker="97"} 1467995
+dynamo_tokio_worker_mean_poll_time_ns{worker="98"} 470374
+dynamo_tokio_worker_mean_poll_time_ns{worker="99"} 39812
+# HELP dynamo_tokio_worker_overflow_count_total Total number of times worker local queue overflowed
+# TYPE dynamo_tokio_worker_overflow_count_total counter
+dynamo_tokio_worker_overflow_count_total{worker="0"} 112
+dynamo_tokio_worker_overflow_count_total{worker="1"} 226
+dynamo_tokio_worker_overflow_count_total{worker="10"} 81
+dynamo_tokio_worker_overflow_count_total{worker="100"} 107
+dynamo_tokio_worker_overflow_count_total{worker="101"} 146
+dynamo_tokio_worker_overflow_count_total{worker="102"} 183
+dynamo_tokio_worker_overflow_count_total{worker="103"} 128
+dynamo_tokio_worker_overflow_count_total{worker="104"} 142
+dynamo_tokio_worker_overflow_count_total{worker="105"} 94
+dynamo_tokio_worker_overflow_count_total{worker="106"} 103
+dynamo_tokio_worker_overflow_count_total{worker="107"} 146
+dynamo_tokio_worker_overflow_count_total{worker="108"} 185
+dynamo_tokio_worker_overflow_count_total{worker="109"} 209
+dynamo_tokio_worker_overflow_count_total{worker="11"} 122
+dynamo_tokio_worker_overflow_count_total{worker="110"} 80
+dynamo_tokio_worker_overflow_count_total{worker="111"} 106
+dynamo_tokio_worker_overflow_count_total{worker="112"} 88
+dynamo_tokio_worker_overflow_count_total{worker="113"} 129
+dynamo_tokio_worker_overflow_count_total{worker="114"} 120
+dynamo_tokio_worker_overflow_count_total{worker="115"} 218
+dynamo_tokio_worker_overflow_count_total{worker="116"} 129
+dynamo_tokio_worker_overflow_count_total{worker="117"} 68
+dynamo_tokio_worker_overflow_count_total{worker="118"} 203
+dynamo_tokio_worker_overflow_count_total{worker="119"} 102
+dynamo_tokio_worker_overflow_count_total{worker="12"} 135
+dynamo_tokio_worker_overflow_count_total{worker="13"} 111
+dynamo_tokio_worker_overflow_count_total{worker="14"} 160
+dynamo_tokio_worker_overflow_count_total{worker="15"} 217
+dynamo_tokio_worker_overflow_count_total{worker="16"} 175
+dynamo_tokio_worker_overflow_count_total{worker="17"} 58
+dynamo_tokio_worker_overflow_count_total{worker="18"} 69
+dynamo_tokio_worker_overflow_count_total{worker="19"} 106
+dynamo_tokio_worker_overflow_count_total{worker="2"} 101
+dynamo_tokio_worker_overflow_count_total{worker="20"} 90
+dynamo_tokio_worker_overflow_count_total{worker="21"} 147
+dynamo_tokio_worker_overflow_count_total{worker="22"} 146
+dynamo_tokio_worker_overflow_count_total{worker="23"} 165
+dynamo_tokio_worker_overflow_count_total{worker="24"} 20
+dynamo_tokio_worker_overflow_count_total{worker="25"} 183
+dynamo_tokio_worker_overflow_count_total{worker="26"} 71
+dynamo_tokio_worker_overflow_count_total{worker="27"} 62
+dynamo_tokio_worker_overflow_count_total{worker="28"} 67
+dynamo_tokio_worker_overflow_count_total{worker="29"} 86
+dynamo_tokio_worker_overflow_count_total{worker="3"} 182
+dynamo_tokio_worker_overflow_count_total{worker="30"} 189
+dynamo_tokio_worker_overflow_count_total{worker="31"} 58
+dynamo_tokio_worker_overflow_count_total{worker="32"} 145
+dynamo_tokio_worker_overflow_count_total{worker="33"} 181
+dynamo_tokio_worker_overflow_count_total{worker="34"} 205
+dynamo_tokio_worker_overflow_count_total{worker="35"} 87
+dynamo_tokio_worker_overflow_count_total{worker="36"} 127
+dynamo_tokio_worker_overflow_count_total{worker="37"} 141
+dynamo_tokio_worker_overflow_count_total{worker="38"} 100
+dynamo_tokio_worker_overflow_count_total{worker="39"} 72
+dynamo_tokio_worker_overflow_count_total{worker="4"} 91
+dynamo_tokio_worker_overflow_count_total{worker="40"} 83
+dynamo_tokio_worker_overflow_count_total{worker="41"} 99
+dynamo_tokio_worker_overflow_count_total{worker="42"} 107
+dynamo_tokio_worker_overflow_count_total{worker="43"} 163
+dynamo_tokio_worker_overflow_count_total{worker="44"} 141
+dynamo_tokio_worker_overflow_count_total{worker="45"} 215
+dynamo_tokio_worker_overflow_count_total{worker="46"} 199
+dynamo_tokio_worker_overflow_count_total{worker="47"} 132
+dynamo_tokio_worker_overflow_count_total{worker="48"} 156
+dynamo_tokio_worker_overflow_count_total{worker="49"} 58
+dynamo_tokio_worker_overflow_count_total{worker="5"} 122
+dynamo_tokio_worker_overflow_count_total{worker="50"} 93
+dynamo_tokio_worker_overflow_count_total{worker="51"} 113
+dynamo_tokio_worker_overflow_count_total{worker="52"} 170
+dynamo_tokio_worker_overflow_count_total{worker="53"} 198
+dynamo_tokio_worker_overflow_count_total{worker="54"} 82
+dynamo_tokio_worker_overflow_count_total{worker="55"} 74
+dynamo_tokio_worker_overflow_count_total{worker="56"} 90
+dynamo_tokio_worker_overflow_count_total{worker="57"} 182
+dynamo_tokio_worker_overflow_count_total{worker="58"} 161
+dynamo_tokio_worker_overflow_count_total{worker="59"} 75
+dynamo_tokio_worker_overflow_count_total{worker="6"} 57
+dynamo_tokio_worker_overflow_count_total{worker="60"} 200
+dynamo_tokio_worker_overflow_count_total{worker="61"} 101
+dynamo_tokio_worker_overflow_count_total{worker="62"} 59
+dynamo_tokio_worker_overflow_count_total{worker="63"} 78
+dynamo_tokio_worker_overflow_count_total{worker="64"} 127
+dynamo_tokio_worker_overflow_count_total{worker="65"} 186
+dynamo_tokio_worker_overflow_count_total{worker="66"} 110
+dynamo_tokio_worker_overflow_count_total{worker="67"} 92
+dynamo_tokio_worker_overflow_count_total{worker="68"} 54
+dynamo_tokio_worker_overflow_count_total{worker="69"} 150
+dynamo_tokio_worker_overflow_count_total{worker="7"} 111
+dynamo_tokio_worker_overflow_count_total{worker="70"} 102
+dynamo_tokio_worker_overflow_count_total{worker="71"} 87
+dynamo_tokio_worker_overflow_count_total{worker="72"} 37
+dynamo_tokio_worker_overflow_count_total{worker="73"} 87
+dynamo_tokio_worker_overflow_count_total{worker="74"} 122
+dynamo_tokio_worker_overflow_count_total{worker="75"} 140
+dynamo_tokio_worker_overflow_count_total{worker="76"} 115
+dynamo_tokio_worker_overflow_count_total{worker="77"} 68
+dynamo_tokio_worker_overflow_count_total{worker="78"} 91
+dynamo_tokio_worker_overflow_count_total{worker="79"} 36
+dynamo_tokio_worker_overflow_count_total{worker="8"} 114
+dynamo_tokio_worker_overflow_count_total{worker="80"} 120
+dynamo_tokio_worker_overflow_count_total{worker="81"} 90
+dynamo_tokio_worker_overflow_count_total{worker="82"} 92
+dynamo_tokio_worker_overflow_count_total{worker="83"} 107
+dynamo_tokio_worker_overflow_count_total{worker="84"} 159
+dynamo_tokio_worker_overflow_count_total{worker="85"} 126
+dynamo_tokio_worker_overflow_count_total{worker="86"} 167
+dynamo_tokio_worker_overflow_count_total{worker="87"} 139
+dynamo_tokio_worker_overflow_count_total{worker="88"} 147
+dynamo_tokio_worker_overflow_count_total{worker="89"} 169
+dynamo_tokio_worker_overflow_count_total{worker="9"} 93
+dynamo_tokio_worker_overflow_count_total{worker="90"} 134
+dynamo_tokio_worker_overflow_count_total{worker="91"} 200
+dynamo_tokio_worker_overflow_count_total{worker="92"} 178
+dynamo_tokio_worker_overflow_count_total{worker="93"} 151
+dynamo_tokio_worker_overflow_count_total{worker="94"} 72
+dynamo_tokio_worker_overflow_count_total{worker="95"} 68
+dynamo_tokio_worker_overflow_count_total{worker="96"} 71
+dynamo_tokio_worker_overflow_count_total{worker="97"} 61
+dynamo_tokio_worker_overflow_count_total{worker="98"} 170
+dynamo_tokio_worker_overflow_count_total{worker="99"} 160
+# HELP dynamo_tokio_worker_park_count_total Total number of times worker has parked
+# TYPE dynamo_tokio_worker_park_count_total counter
+dynamo_tokio_worker_park_count_total{worker="0"} 641697
+dynamo_tokio_worker_park_count_total{worker="1"} 461645
+dynamo_tokio_worker_park_count_total{worker="10"} 263874
+dynamo_tokio_worker_park_count_total{worker="100"} 308027
+dynamo_tokio_worker_park_count_total{worker="101"} 342545
+dynamo_tokio_worker_park_count_total{worker="102"} 579106
+dynamo_tokio_worker_park_count_total{worker="103"} 331411
+dynamo_tokio_worker_park_count_total{worker="104"} 594187
+dynamo_tokio_worker_park_count_total{worker="105"} 218045
+dynamo_tokio_worker_park_count_total{worker="106"} 242564
+dynamo_tokio_worker_park_count_total{worker="107"} 348114
+dynamo_tokio_worker_park_count_total{worker="108"} 442188
+dynamo_tokio_worker_park_count_total{worker="109"} 669994
+dynamo_tokio_worker_park_count_total{worker="11"} 445842
+dynamo_tokio_worker_park_count_total{worker="110"} 205451
+dynamo_tokio_worker_park_count_total{worker="111"} 450114
+dynamo_tokio_worker_park_count_total{worker="112"} 345400
+dynamo_tokio_worker_park_count_total{worker="113"} 379602
+dynamo_tokio_worker_park_count_total{worker="114"} 300062
+dynamo_tokio_worker_park_count_total{worker="115"} 753690
+dynamo_tokio_worker_park_count_total{worker="116"} 362137
+dynamo_tokio_worker_park_count_total{worker="117"} 201915
+dynamo_tokio_worker_park_count_total{worker="118"} 687384
+dynamo_tokio_worker_park_count_total{worker="119"} 275749
+dynamo_tokio_worker_park_count_total{worker="12"} 321479
+dynamo_tokio_worker_park_count_total{worker="13"} 240794
+dynamo_tokio_worker_park_count_total{worker="14"} 473460
+dynamo_tokio_worker_park_count_total{worker="15"} 688549
+dynamo_tokio_worker_park_count_total{worker="16"} 536249
+dynamo_tokio_worker_park_count_total{worker="17"} 210980
+dynamo_tokio_worker_park_count_total{worker="18"} 204001
+dynamo_tokio_worker_park_count_total{worker="19"} 423940
+dynamo_tokio_worker_park_count_total{worker="2"} 387439
+dynamo_tokio_worker_park_count_total{worker="20"} 309209
+dynamo_tokio_worker_park_count_total{worker="21"} 379197
+dynamo_tokio_worker_park_count_total{worker="22"} 480877
+dynamo_tokio_worker_park_count_total{worker="23"} 562893
+dynamo_tokio_worker_park_count_total{worker="24"} 106946
+dynamo_tokio_worker_park_count_total{worker="25"} 552983
+dynamo_tokio_worker_park_count_total{worker="26"} 243031
+dynamo_tokio_worker_park_count_total{worker="27"} 270809
+dynamo_tokio_worker_park_count_total{worker="28"} 171417
+dynamo_tokio_worker_park_count_total{worker="29"} 367141
+dynamo_tokio_worker_park_count_total{worker="3"} 435243
+dynamo_tokio_worker_park_count_total{worker="30"} 529280
+dynamo_tokio_worker_park_count_total{worker="31"} 204203
+dynamo_tokio_worker_park_count_total{worker="32"} 316367
+dynamo_tokio_worker_park_count_total{worker="33"} 434976
+dynamo_tokio_worker_park_count_total{worker="34"} 557480
+dynamo_tokio_worker_park_count_total{worker="35"} 489771
+dynamo_tokio_worker_park_count_total{worker="36"} 504708
+dynamo_tokio_worker_park_count_total{worker="37"} 623992
+dynamo_tokio_worker_park_count_total{worker="38"} 309181
+dynamo_tokio_worker_park_count_total{worker="39"} 232982
+dynamo_tokio_worker_park_count_total{worker="4"} 438940
+dynamo_tokio_worker_park_count_total{worker="40"} 318411
+dynamo_tokio_worker_park_count_total{worker="41"} 348468
+dynamo_tokio_worker_park_count_total{worker="42"} 386410
+dynamo_tokio_worker_park_count_total{worker="43"} 476798
+dynamo_tokio_worker_park_count_total{worker="44"} 526881
+dynamo_tokio_worker_park_count_total{worker="45"} 693173
+dynamo_tokio_worker_park_count_total{worker="46"} 462706
+dynamo_tokio_worker_park_count_total{worker="47"} 263792
+dynamo_tokio_worker_park_count_total{worker="48"} 447049
+dynamo_tokio_worker_park_count_total{worker="49"} 79316
+dynamo_tokio_worker_park_count_total{worker="5"} 518041
+dynamo_tokio_worker_park_count_total{worker="50"} 245753
+dynamo_tokio_worker_park_count_total{worker="51"} 391404
+dynamo_tokio_worker_park_count_total{worker="52"} 613131
+dynamo_tokio_worker_park_count_total{worker="53"} 639152
+dynamo_tokio_worker_park_count_total{worker="54"} 255462
+dynamo_tokio_worker_park_count_total{worker="55"} 256536
+dynamo_tokio_worker_park_count_total{worker="56"} 315495
+dynamo_tokio_worker_park_count_total{worker="57"} 559981
+dynamo_tokio_worker_park_count_total{worker="58"} 578047
+dynamo_tokio_worker_park_count_total{worker="59"} 238141
+dynamo_tokio_worker_park_count_total{worker="6"} 212448
+dynamo_tokio_worker_park_count_total{worker="60"} 637807
+dynamo_tokio_worker_park_count_total{worker="61"} 339158
+dynamo_tokio_worker_park_count_total{worker="62"} 193983
+dynamo_tokio_worker_park_count_total{worker="63"} 305932
+dynamo_tokio_worker_park_count_total{worker="64"} 300320
+dynamo_tokio_worker_park_count_total{worker="65"} 368371
+dynamo_tokio_worker_park_count_total{worker="66"} 423285
+dynamo_tokio_worker_park_count_total{worker="67"} 304934
+dynamo_tokio_worker_park_count_total{worker="68"} 249566
+dynamo_tokio_worker_park_count_total{worker="69"} 504126
+dynamo_tokio_worker_park_count_total{worker="7"} 246122
+dynamo_tokio_worker_park_count_total{worker="70"} 299557
+dynamo_tokio_worker_park_count_total{worker="71"} 216349
+dynamo_tokio_worker_park_count_total{worker="72"} 197936
+dynamo_tokio_worker_park_count_total{worker="73"} 564875
+dynamo_tokio_worker_park_count_total{worker="74"} 323527
+dynamo_tokio_worker_park_count_total{worker="75"} 496218
+dynamo_tokio_worker_park_count_total{worker="76"} 394039
+dynamo_tokio_worker_park_count_total{worker="77"} 303438
+dynamo_tokio_worker_park_count_total{worker="78"} 402827
+dynamo_tokio_worker_park_count_total{worker="79"} 85611
+dynamo_tokio_worker_park_count_total{worker="8"} 446841
+dynamo_tokio_worker_park_count_total{worker="80"} 378358
+dynamo_tokio_worker_park_count_total{worker="81"} 151573
+dynamo_tokio_worker_park_count_total{worker="82"} 243598
+dynamo_tokio_worker_park_count_total{worker="83"} 318886
+dynamo_tokio_worker_park_count_total{worker="84"} 624897
+dynamo_tokio_worker_park_count_total{worker="85"} 346853
+dynamo_tokio_worker_park_count_total{worker="86"} 464762
+dynamo_tokio_worker_park_count_total{worker="87"} 543099
+dynamo_tokio_worker_park_count_total{worker="88"} 477671
+dynamo_tokio_worker_park_count_total{worker="89"} 405491
+dynamo_tokio_worker_park_count_total{worker="9"} 317650
+dynamo_tokio_worker_park_count_total{worker="90"} 230588
+dynamo_tokio_worker_park_count_total{worker="91"} 566474
+dynamo_tokio_worker_park_count_total{worker="92"} 624300
+dynamo_tokio_worker_park_count_total{worker="93"} 312834
+dynamo_tokio_worker_park_count_total{worker="94"} 242695
+dynamo_tokio_worker_park_count_total{worker="95"} 198978
+dynamo_tokio_worker_park_count_total{worker="96"} 246513
+dynamo_tokio_worker_park_count_total{worker="97"} 226624
+dynamo_tokio_worker_park_count_total{worker="98"} 585579
+dynamo_tokio_worker_park_count_total{worker="99"} 628357
+# HELP dynamo_tokio_worker_steal_count_total Total number of tasks stolen by worker
+# TYPE dynamo_tokio_worker_steal_count_total counter
+dynamo_tokio_worker_steal_count_total{worker="0"} 1944329
+dynamo_tokio_worker_steal_count_total{worker="1"} 1727369
+dynamo_tokio_worker_steal_count_total{worker="10"} 867996
+dynamo_tokio_worker_steal_count_total{worker="100"} 1016421
+dynamo_tokio_worker_steal_count_total{worker="101"} 1259213
+dynamo_tokio_worker_steal_count_total{worker="102"} 2144340
+dynamo_tokio_worker_steal_count_total{worker="103"} 1235383
+dynamo_tokio_worker_steal_count_total{worker="104"} 2033570
+dynamo_tokio_worker_steal_count_total{worker="105"} 844967
+dynamo_tokio_worker_steal_count_total{worker="106"} 1032348
+dynamo_tokio_worker_steal_count_total{worker="107"} 1362879
+dynamo_tokio_worker_steal_count_total{worker="108"} 1613838
+dynamo_tokio_worker_steal_count_total{worker="109"} 2364297
+dynamo_tokio_worker_steal_count_total{worker="11"} 1535153
+dynamo_tokio_worker_steal_count_total{worker="110"} 771656
+dynamo_tokio_worker_steal_count_total{worker="111"} 1587792
+dynamo_tokio_worker_steal_count_total{worker="112"} 1068747
+dynamo_tokio_worker_steal_count_total{worker="113"} 1397645
+dynamo_tokio_worker_steal_count_total{worker="114"} 1108693
+dynamo_tokio_worker_steal_count_total{worker="115"} 2507175
+dynamo_tokio_worker_steal_count_total{worker="116"} 1211099
+dynamo_tokio_worker_steal_count_total{worker="117"} 873351
+dynamo_tokio_worker_steal_count_total{worker="118"} 2183159
+dynamo_tokio_worker_steal_count_total{worker="119"} 1121679
+dynamo_tokio_worker_steal_count_total{worker="12"} 1196197
+dynamo_tokio_worker_steal_count_total{worker="13"} 988594
+dynamo_tokio_worker_steal_count_total{worker="14"} 1779567
+dynamo_tokio_worker_steal_count_total{worker="15"} 2236321
+dynamo_tokio_worker_steal_count_total{worker="16"} 1763417
+dynamo_tokio_worker_steal_count_total{worker="17"} 731642
+dynamo_tokio_worker_steal_count_total{worker="18"} 741979
+dynamo_tokio_worker_steal_count_total{worker="19"} 1348660
+dynamo_tokio_worker_steal_count_total{worker="2"} 1345885
+dynamo_tokio_worker_steal_count_total{worker="20"} 1022712
+dynamo_tokio_worker_steal_count_total{worker="21"} 1579622
+dynamo_tokio_worker_steal_count_total{worker="22"} 1639617
+dynamo_tokio_worker_steal_count_total{worker="23"} 2085751
+dynamo_tokio_worker_steal_count_total{worker="24"} 464792
+dynamo_tokio_worker_steal_count_total{worker="25"} 1919480
+dynamo_tokio_worker_steal_count_total{worker="26"} 844252
+dynamo_tokio_worker_steal_count_total{worker="27"} 986008
+dynamo_tokio_worker_steal_count_total{worker="28"} 651620
+dynamo_tokio_worker_steal_count_total{worker="29"} 1318695
+dynamo_tokio_worker_steal_count_total{worker="3"} 1683130
+dynamo_tokio_worker_steal_count_total{worker="30"} 2020633
+dynamo_tokio_worker_steal_count_total{worker="31"} 692436
+dynamo_tokio_worker_steal_count_total{worker="32"} 1192351
+dynamo_tokio_worker_steal_count_total{worker="33"} 1628627
+dynamo_tokio_worker_steal_count_total{worker="34"} 1989086
+dynamo_tokio_worker_steal_count_total{worker="35"} 1472280
+dynamo_tokio_worker_steal_count_total{worker="36"} 1596456
+dynamo_tokio_worker_steal_count_total{worker="37"} 2009374
+dynamo_tokio_worker_steal_count_total{worker="38"} 1060381
+dynamo_tokio_worker_steal_count_total{worker="39"} 893820
+dynamo_tokio_worker_steal_count_total{worker="4"} 1304914
+dynamo_tokio_worker_steal_count_total{worker="40"} 1104112
+dynamo_tokio_worker_steal_count_total{worker="41"} 1222447
+dynamo_tokio_worker_steal_count_total{worker="42"} 1191905
+dynamo_tokio_worker_steal_count_total{worker="43"} 1647839
+dynamo_tokio_worker_steal_count_total{worker="44"} 1720233
+dynamo_tokio_worker_steal_count_total{worker="45"} 2421319
+dynamo_tokio_worker_steal_count_total{worker="46"} 1823567
+dynamo_tokio_worker_steal_count_total{worker="47"} 1138149
+dynamo_tokio_worker_steal_count_total{worker="48"} 1529367
+dynamo_tokio_worker_steal_count_total{worker="49"} 404938
+dynamo_tokio_worker_steal_count_total{worker="5"} 1644155
+dynamo_tokio_worker_steal_count_total{worker="50"} 840581
+dynamo_tokio_worker_steal_count_total{worker="51"} 1282493
+dynamo_tokio_worker_steal_count_total{worker="52"} 2078825
+dynamo_tokio_worker_steal_count_total{worker="53"} 2242772
+dynamo_tokio_worker_steal_count_total{worker="54"} 906408
+dynamo_tokio_worker_steal_count_total{worker="55"} 904539
+dynamo_tokio_worker_steal_count_total{worker="56"} 1082466
+dynamo_tokio_worker_steal_count_total{worker="57"} 2075931
+dynamo_tokio_worker_steal_count_total{worker="58"} 2009934
+dynamo_tokio_worker_steal_count_total{worker="59"} 837888
+dynamo_tokio_worker_steal_count_total{worker="6"} 743017
+dynamo_tokio_worker_steal_count_total{worker="60"} 2242403
+dynamo_tokio_worker_steal_count_total{worker="61"} 1179118
+dynamo_tokio_worker_steal_count_total{worker="62"} 651521
+dynamo_tokio_worker_steal_count_total{worker="63"} 948419
+dynamo_tokio_worker_steal_count_total{worker="64"} 1127471
+dynamo_tokio_worker_steal_count_total{worker="65"} 1546324
+dynamo_tokio_worker_steal_count_total{worker="66"} 1415218
+dynamo_tokio_worker_steal_count_total{worker="67"} 1018984
+dynamo_tokio_worker_steal_count_total{worker="68"} 720014
+dynamo_tokio_worker_steal_count_total{worker="69"} 1836497
+dynamo_tokio_worker_steal_count_total{worker="7"} 1017671
+dynamo_tokio_worker_steal_count_total{worker="70"} 1055939
+dynamo_tokio_worker_steal_count_total{worker="71"} 912487
+dynamo_tokio_worker_steal_count_total{worker="72"} 663962
+dynamo_tokio_worker_steal_count_total{worker="73"} 1681197
+dynamo_tokio_worker_steal_count_total{worker="74"} 1344295
+dynamo_tokio_worker_steal_count_total{worker="75"} 1699897
+dynamo_tokio_worker_steal_count_total{worker="76"} 1320794
+dynamo_tokio_worker_steal_count_total{worker="77"} 1047236
+dynamo_tokio_worker_steal_count_total{worker="78"} 1328656
+dynamo_tokio_worker_steal_count_total{worker="79"} 344769
+dynamo_tokio_worker_steal_count_total{worker="8"} 1497406
+dynamo_tokio_worker_steal_count_total{worker="80"} 1246905
+dynamo_tokio_worker_steal_count_total{worker="81"} 741554
+dynamo_tokio_worker_steal_count_total{worker="82"} 984699
+dynamo_tokio_worker_steal_count_total{worker="83"} 1313313
+dynamo_tokio_worker_steal_count_total{worker="84"} 1968202
+dynamo_tokio_worker_steal_count_total{worker="85"} 1309277
+dynamo_tokio_worker_steal_count_total{worker="86"} 1660746
+dynamo_tokio_worker_steal_count_total{worker="87"} 1762448
+dynamo_tokio_worker_steal_count_total{worker="88"} 1687946
+dynamo_tokio_worker_steal_count_total{worker="89"} 1466111
+dynamo_tokio_worker_steal_count_total{worker="9"} 1129137
+dynamo_tokio_worker_steal_count_total{worker="90"} 971133
+dynamo_tokio_worker_steal_count_total{worker="91"} 2032881
+dynamo_tokio_worker_steal_count_total{worker="92"} 2178938
+dynamo_tokio_worker_steal_count_total{worker="93"} 1300785
+dynamo_tokio_worker_steal_count_total{worker="94"} 970570
+dynamo_tokio_worker_steal_count_total{worker="95"} 674627
+dynamo_tokio_worker_steal_count_total{worker="96"} 934633
+dynamo_tokio_worker_steal_count_total{worker="97"} 763549
+dynamo_tokio_worker_steal_count_total{worker="98"} 2055498
+dynamo_tokio_worker_steal_count_total{worker="99"} 2279823
+# HELP dynamo_transport_tcp_accept_backoff_total Total TCP response-server accept failures caused by descriptor or memory exhaustion
+# TYPE dynamo_transport_tcp_accept_backoff_total counter
+dynamo_transport_tcp_accept_backoff_total 0
+# HELP dynamo_transport_tcp_bytes_received_total Total bytes received by TCP request client
+# TYPE dynamo_transport_tcp_bytes_received_total counter
+dynamo_transport_tcp_bytes_received_total 0
+# HELP dynamo_transport_tcp_bytes_sent_total Total bytes sent by TCP request client
+# TYPE dynamo_transport_tcp_bytes_sent_total counter
+dynamo_transport_tcp_bytes_sent_total 3161690699
+# HELP dynamo_transport_tcp_errors_total Total TCP request errors (send failure or timeout)
+# TYPE dynamo_transport_tcp_errors_total counter
+dynamo_transport_tcp_errors_total 0
+# HELP dynamo_component_router_input_sequence_tokens Input sequence length in tokens observed at the router
+# TYPE dynamo_component_router_input_sequence_tokens histogram
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="100"} 31
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="210"} 31
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="430"} 193323
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="870"} 1055751
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1800"} 1077675
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="3600"} 1077781
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="7400"} 1077782
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="15000"} 1077782
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="31000"} 1077782
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="63000"} 1077782
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="130000"} 1077782
+dynamo_component_router_input_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 1077782
+dynamo_component_router_input_sequence_tokens_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 603732600
+dynamo_component_router_input_sequence_tokens_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",model="openai/gpt-oss-120b",phase="aggregated",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 1077782
+# HELP dynamo_component_router_inter_token_latency_seconds Average inter-token latency observed at the router
+# TYPE dynamo_component_router_inter_token_latency_seconds histogram
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0019"} 0
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0035"} 0
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0067"} 46
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.013"} 82
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.024"} 697
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.045"} 2903
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.084"} 20203
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.16"} 904120
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.3"} 904144
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.56"} 904144
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1.1"} 904144
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="2"} 904144
+dynamo_component_router_inter_token_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 904145
+dynamo_component_router_inter_token_latency_seconds_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 97406.72969007971
+dynamo_component_router_inter_token_latency_seconds_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 904145
+# HELP dynamo_component_router_kv_hit_rate Predicted KV cache hit rate at routing time (0.0-1.0)
+# TYPE dynamo_component_router_kv_hit_rate histogram
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.05"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.1"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.15000000000000002"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.2"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.25"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.30000000000000004"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.35000000000000003"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.4"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.45"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.5"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.55"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.6000000000000001"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.65"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.7000000000000001"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.75"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.8"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.8500000000000001"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.9"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.9500000000000001"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1"} 0
+dynamo_component_router_kv_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 0
+dynamo_component_router_kv_hit_rate_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+dynamo_component_router_kv_hit_rate_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+# HELP dynamo_component_router_kv_transfer_estimated_latency_seconds Upper-bound estimation of KV cache transfer latency in disaggregated serving (prefill_complete to first_token)
+# TYPE dynamo_component_router_kv_transfer_estimated_latency_seconds histogram
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0019"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0037"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0072"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.014"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.027"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.052"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.1"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.19"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.37"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.72"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1.4"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="2.7"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="5.2"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="10"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+dynamo_component_router_kv_transfer_estimated_latency_seconds_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+# HELP dynamo_component_router_non_max_overlap_selections_total Total admitted prefill scheduler selections with less KV cache overlap than another eligible worker
+# TYPE dynamo_component_router_non_max_overlap_selections_total counter
+dynamo_component_router_non_max_overlap_selections_total{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill"} 0
+# HELP dynamo_component_router_output_sequence_tokens Output sequence length in tokens observed at the router
+# TYPE dynamo_component_router_output_sequence_tokens histogram
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="100"} 2162
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="210"} 410579
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="430"} 904049
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="880"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1800"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="3700"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="7600"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="16000"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="32000"} 904145
+dynamo_component_router_output_sequence_tokens_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 904145
+dynamo_component_router_output_sequence_tokens_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 192547366
+dynamo_component_router_output_sequence_tokens_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 904145
+# HELP dynamo_component_router_overlap_blocks_lost Difference in effective KV cache overlap between the highest-overlap eligible prefill worker and selected worker
+# TYPE dynamo_component_router_overlap_blocks_lost histogram
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="0.25"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="0.5"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="1"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="2"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="4"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="8"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="16"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="32"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="64"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="128"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="256"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="512"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="1024"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="2048"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="4096"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="8192"} 0
+dynamo_component_router_overlap_blocks_lost_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill",le="+Inf"} 0
+dynamo_component_router_overlap_blocks_lost_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill"} 0
+dynamo_component_router_overlap_blocks_lost_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",worker_type="prefill"} 0
+# HELP dynamo_component_router_requests_started_total Total number of requests admitted by the router scheduler
+# TYPE dynamo_component_router_requests_started_total counter
+dynamo_component_router_requests_started_total{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 1077782
+# HELP dynamo_component_router_requests_total Total number of requests processed by the router
+# TYPE dynamo_component_router_requests_total counter
+dynamo_component_router_requests_total{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 904145
+# HELP dynamo_component_router_shared_cache_beyond_blocks Shared cache blocks beyond device overlap for the selected worker
+# TYPE dynamo_component_router_shared_cache_beyond_blocks histogram
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="2"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="4"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="8"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="16"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="32"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="64"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="128"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="256"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="512"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1024"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="2048"} 0
+dynamo_component_router_shared_cache_beyond_blocks_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 0
+dynamo_component_router_shared_cache_beyond_blocks_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+dynamo_component_router_shared_cache_beyond_blocks_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+# HELP dynamo_component_router_shared_cache_hit_rate Fraction of request blocks found in the shared KV cache (0.0-1.0)
+# TYPE dynamo_component_router_shared_cache_hit_rate histogram
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.05"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.1"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.15000000000000002"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.2"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.25"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.30000000000000004"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.35000000000000003"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.4"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.45"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.5"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.55"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.6000000000000001"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.65"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.7000000000000001"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.75"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.8"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.8500000000000001"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.9"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.9500000000000001"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1"} 0
+dynamo_component_router_shared_cache_hit_rate_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 0
+dynamo_component_router_shared_cache_hit_rate_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+dynamo_component_router_shared_cache_hit_rate_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 0
+# HELP dynamo_component_router_time_to_first_token_seconds Time to first token observed at the router
+# TYPE dynamo_component_router_time_to_first_token_seconds histogram
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0"} 0
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0022"} 0
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.0047"} 0
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.01"} 0
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.022"} 5
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.047"} 26
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.1"} 1321
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.22"} 2836
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="0.47"} 207737
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="1"} 792289
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="2.2"} 859102
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="4.7"} 869365
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="10"} 883882
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="22"} 885491
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="48"} 886556
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="100"} 888401
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="220"} 895127
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="480"} 897689
+dynamo_component_router_time_to_first_token_seconds_bucket{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2",le="+Inf"} 907479
+dynamo_component_router_time_to_first_token_seconds_sum{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 15155671.71563734
+dynamo_component_router_time_to_first_token_seconds_count{dynamo_component="backend",dynamo_namespace="dynamo_openai_gpt_oss_120b_low",router_id="9196810419739620018",worker_id="7fa1a2599730f2b2"} 907479
+# HELP dynamo_component_uptime_seconds Total uptime of the DistributedRuntime in seconds
+# TYPE dynamo_component_uptime_seconds gauge
+dynamo_component_uptime_seconds{worker_id="7fa1a2599730f2b2"} 7218.735439392

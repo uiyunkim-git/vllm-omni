@@ -415,3 +415,12 @@ class TestParallelismAndEnv:
     def test_extra_env_values_with_spaces_and_quotes_survive(self, render):
         _, doc = render(extra_env={"A": 'b "c" d'})
         assert env_map(doc)["A"] == 'b "c" d'
+
+
+class TestOpenFileLimit:
+    def test_nofile_is_raised_regardless_of_host_docker_default(self, render):
+        # Each in-flight request holds a response-stream socket; a low host
+        # default capped andani at ~890 requests/replica (2026-12-09).
+        _, doc = render()
+        (svc,) = doc["services"].values()
+        assert svc["ulimits"]["nofile"] == {"soft": 1048576, "hard": 1048576}

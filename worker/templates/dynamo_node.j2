@@ -15,6 +15,14 @@ services:
     network_mode: host
     ipc: host
     shm_size: '16gb'
+    # Every in-flight request holds its own TCP response stream back to the
+    # frontend, so concurrency is bounded by open files. Hosts whose Docker
+    # default is low (andani: ~890 requests per replica, then "Too many open
+    # files" and requests hang at the frontend; 2026-12-09) must not decide this.
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
     # The image runs as uid 1000 (no passwd entry for ours -> torch getpass() KeyError);
     # root can read our HF cache and needs no passwd juggling.
     user: "0:0"

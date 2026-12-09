@@ -122,6 +122,11 @@ services:
       # model registration with "Interface not found: <ip>".
       - DYN_TCP_RESPONSE_STREAM_PORT=${DYNAMO_FRONTEND_RESP_PORT:-11436}
       - DYN_LOG=${DYNAMO_LOG:-info}
+      # A worker that cannot open its response stream back to us (e.g. out of
+      # file descriptors) never sends the prologue, and with no bound the
+      # request waits until the client gives up (2026-12-09: ~13k requests
+      # stuck while served ones had 0.7s TTFT). Bounded, it migrates instead.
+      - DYN_RESPONSE_STREAM_ESTABLISH_TIMEOUT_SECS=${DYNAMO_STREAM_ESTABLISH_TIMEOUT_S:-60}
     command: >
       python3 -m dynamo.frontend
       --http-port ${DYNAMO_FRONTEND_PORT:-11434}
@@ -156,6 +161,7 @@ services:
       - ETCD_ENDPOINTS=${DYNAMO_ETCD_ENDPOINTS:-http://127.0.0.1:2379}
       - DYN_TCP_RESPONSE_STREAM_PORT=${DYNAMO_ANTHROPIC_RESP_PORT:-11438}
       - DYN_LOG=${DYNAMO_LOG:-info}
+      - DYN_RESPONSE_STREAM_ESTABLISH_TIMEOUT_SECS=${DYNAMO_STREAM_ESTABLISH_TIMEOUT_S:-60}  # see dynamo_frontend
     command: >
       python3 -m dynamo.frontend
       --http-port ${DYNAMO_ANTHROPIC_PORT:-11435}
