@@ -210,11 +210,35 @@ async def delete_config(name: str):
         raise HTTPException(status_code=404, detail="Config not found")
     return {"status": "success"}
 
+def embedding_mode_conflict(body: dict, deployments: list) -> Optional[str]:
+    """A served name is either an embedding model or a chat model. A replica of
+    the other kind joins as a separate model group: when the last real one
+    stops, the frontend drops the endpoint while the impostor keeps the name
+    (2026-12-09: Qwen3-Embedding-0.6B redeployed without is_embedding was down
+    12 min). Refuse instead."""
+    name = body.get("served_model_name") or body.get("model")
+    want = bool(body.get("is_embedding"))
+    for d in deployments:
+        if d.get("status") not in ("running", "starting"):
+            continue
+        if (d.get("served_model_name") or d.get("model")) != name:
+            continue
+        have = bool(d.get("is_embedding"))
+        if have != want:
+            kind = "an embedding" if have else "a chat"
+            return (f"{name!r} is already served as {kind} model by deployment {d.get('id')}; "
+                    f"set is_embedding={str(have).lower()} to match it.")
+    return None
+
+
 @app.post("/api/deploy")
 async def deploy_model(req: DeployRequest):
     if (req.engine or dynamo.DEFAULT_ENGINE) not in dynamo.ENGINES:
         raise HTTPException(status_code=400, detail=f"Unsupported engine {req.engine!r}: only 'dynamo' is supported.")
     body = req.dict()
+    conflict = embedding_mode_conflict(body, manager.load_deployments())
+    if conflict:
+        raise HTTPException(status_code=409, detail=conflict)
     if not (body.get("image") or body.get("vllm_image")):
         # The platform's Dynamo version (Settings), not whatever default the
         # worker agent was built with.
