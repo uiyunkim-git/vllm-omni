@@ -857,6 +857,8 @@ chown -R "$(stat -c %u:%g {rd})" "$(git rev-parse --absolute-git-dir)" || true
                 "command": ["python3", "-m", "dynamo.vllm"] + list(cfg.get("Cmd") or []),
                 "env": sorted(e for e in (cfg.get("Env") or []) if e not in image_env
                               and not any(k in e.split("=", 1)[0].upper() for k in self.SECRET_ENV)),
+                # Explicit per-container ulimits (empty = the host Docker default).
+                "ulimits": {u.get("Name"): [u.get("Soft"), u.get("Hard")] for u in (hc.get("Ulimits") or [])},
             })
             entry.update(self._startup_facts(node))
             info.append(entry)
