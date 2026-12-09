@@ -7,6 +7,7 @@ from typing import List, Optional, Dict
 from manager import CentralManager, WORKER_HEADERS, EnrollError
 import dynamo
 import runtime
+from dispatch_watch import DispatchWatch
 import logging
 import os
 
@@ -365,6 +366,7 @@ async def _collect_metrics():
         _push_sample(f"inst:lat_cnt:{url}", now, s["duration_count"])
 
     _latest_scrape.update({"now": now, "frontend": fe, "instances": instances})
+    await _watch_dispatch(now, fe, nodes, instances)
     for url, s in instances.items():
         _last_good_scrape[url] = (now, s)
     live = {u for u, _, _ in nodes}
@@ -375,6 +377,59 @@ async def _collect_metrics():
     stale_cut = now - _BUFFER_SECONDS_MAX
     for key in [k for k, dq in _metric_history.items() if not dq or dq[-1][0] < stale_cut]:
         del _metric_history[key]
+
+
+_dispatch_watch = DispatchWatch()
+INCIDENT_DIR = os.environ.get("CENTRAL_INCIDENT_DIR", "/app/data/incidents")
+
+
+async def _watch_dispatch(now: float, fe: dict, nodes: list, instances: Dict[str, dict]):
+    """Alert when the frontend holds requests no worker is processing (see
+    dispatch_watch). On firing, log CRITICAL and dump the frontend's raw
+    /metrics plus every worker's scrape BEFORE anyone restarts anything."""
+    per_model = (fe or {}).get("per_model") or {}
+    if not per_model:
+        return
+    by_model: Dict[str, list] = {}
+    incomplete = set()
+    for url, dep, _node in nodes:
+        model = dep.get("served_model_name") or dep.get("model")
+        if url in instances:
+            by_model.setdefault(model, []).append(dict(instances[url], url=url))
+        else:
+            incomplete.add(model)
+    for model in incomplete:
+        by_model.pop(model, None)
+    fired, resolved = _dispatch_watch.update(per_model, by_model, now)
+    for a in resolved:
+        logger.warning(f"[dispatch] resolved: {a.model} {a.kind} after {now - a.since:.0f}s")
+    for a in fired:
+        logger.critical(f"[dispatch] {a.kind.upper()}: {a.model} — frontend holds requests no worker is "
+                        f"processing for {now - a.since:.0f}s: {json.dumps(a.detail)}")
+        try:
+            async with httpx.AsyncClient() as client:
+                raw = (await client.get(f"{dynamo.FRONTEND_URL}/metrics", timeout=10.0)).text
+        except Exception as e:
+            raw = f"frontend /metrics failed: {e!r}"
+        try:
+            os.makedirs(INCIDENT_DIR, exist_ok=True)
+            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now))
+            base = os.path.join(INCIDENT_DIR, f"{stamp}-{re.sub(r'[^A-Za-z0-9.-]+', '_', a.model)}-{a.kind}")
+            with open(base + ".json", "w") as f:
+                json.dump({"alert": {"model": a.model, "kind": a.kind, "since": a.since, "detail": a.detail},
+                           "frontend": per_model.get(a.model), "workers": by_model.get(a.model)},
+                          f, indent=1, default=str)
+            with open(base + ".frontend-metrics.txt", "w") as f:
+                f.write(raw)
+            logger.critical(f"[dispatch] state dumped to {base}.*")
+        except Exception as e:
+            logger.error(f"[dispatch] dump failed: {e!r}")
+
+
+@app.get("/api/dispatch_alerts")
+async def get_dispatch_alerts():
+    return [{"model": a.model, "kind": a.kind, "since": a.since, "detail": a.detail}
+            for a in _dispatch_watch.active()]
 
 
 async def _scrape_loop():

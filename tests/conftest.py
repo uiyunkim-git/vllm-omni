@@ -228,6 +228,8 @@ def central_main(central_dynamo) -> types.ModuleType:
 
     if "runtime" not in sys.modules:
         _exec_module("runtime", CENTRAL_DIR / "runtime.py")
+    if "dispatch_watch" not in sys.modules:
+        _exec_module("dispatch_watch", CENTRAL_DIR / "dispatch_watch.py")
     saved_manager = sys.modules.get("manager")
     sys.modules["manager"] = fake_manager_mod
     cwd = os.getcwd()

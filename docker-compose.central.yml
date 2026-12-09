@@ -239,6 +239,7 @@ services:
       - ./central/main.py:/app/main.py
       - ./central/manager.py:/app/manager.py
       - ./central/dynamo.py:/app/dynamo.py
+      - ./central/dispatch_watch.py:/app/dispatch_watch.py
       - ./central/runtime.py:/app/runtime.py
       - ./central/db.py:/app/db.py
       - ./central/frontend/static:/app/frontend/static
